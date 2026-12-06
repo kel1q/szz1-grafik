@@ -247,14 +247,14 @@ main{position:relative;z-index:1;padding:0 16px calc(var(--safe-b) + 110px)}
 .msum span{font-size:11.5px;font-weight:700;color:var(--ink-3)}
 
 /* ===== Zespół ===== */
-.grid-wrap{overflow:auto;margin:0 -16px;padding:0 16px 8px;overscroll-behavior:contain;max-height:calc(100dvh - 230px - var(--safe-t) - var(--safe-b))}
+.grid-wrap{overflow:auto;margin:0;padding:0 0 8px;overscroll-behavior:contain;border-radius:20px;max-height:calc(100dvh - 230px - var(--safe-t) - var(--safe-b))}
 table.tg{border-collapse:separate;border-spacing:0;font-size:12.5px;background:var(--surface);border-radius:20px;box-shadow:var(--sh-2)}
 .tg th,.tg td{padding:0;text-align:center;border-bottom:1px solid var(--line)}
 .tg thead th{position:sticky;top:0;z-index:2;background:var(--surface);padding:10px 3px 8px;min-width:54px;font-size:11px;font-weight:800;color:var(--ink-2)}
 .tg thead th .ava{margin:0 auto 5px;width:32px;height:32px;flex-basis:32px}
 .tg thead th.me{color:var(--blue)}
 .tg thead th.me .ava{box-shadow:0 0 0 2.5px var(--surface),0 0 0 4.5px var(--blue)}
-.tg .dcol{position:sticky;left:0;z-index:1;background:var(--surface);text-align:left;padding:7px 10px;min-width:58px;font-weight:800;font-size:14px;white-space:nowrap}
+.tg .dcol{position:sticky;left:0;z-index:1;background:var(--surface);box-shadow:4px 0 8px -4px rgba(0,0,0,.18);text-align:left;padding:7px 10px;min-width:56px;font-weight:800;font-size:14px;white-space:nowrap}
 .tg thead .dcol{z-index:3;font-size:11px;border-top-left-radius:20px}.tg thead th:last-child{border-top-right-radius:20px}
 .tg .dcol small{display:block;font-size:10.5px;color:var(--ink-3);font-weight:700}
 .tg tr.we .dcol{color:var(--red)}
@@ -311,7 +311,7 @@ table.tg{border-collapse:separate;border-spacing:0;font-size:12.5px;background:v
 'use strict';
 const CFG=window.SZZ1_CONFIG||{};
 const DEMO=!CFG.API_URL||/[?&]demo\b/.test(location.search);
-const VERSION='1.2.1';
+const VERSION='1.2.2';
 const $=id=>document.getElementById(id);
 const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store={get(k,d){try{const v=localStorage.getItem('szz1.'+k);return v==null?d:JSON.parse(v);}catch(e){return d;}},
@@ -358,7 +358,7 @@ const netErr=e=>/Failed to fetch|NetworkError|Load failed|network/i.test(String(
 /* ---------- login ---------- */
 function drawLogin(msg){
  setTheme();document.querySelector('#themeColor').content='#0a4a8c';
- $('app').innerHTML='<div class="login"><span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span><div class="login-top"><img class="login-ico" src="icons/icon-192.png" alt=""><h1>Grafik zespołu<br><em>SZZ1 · Desk Team</em></h1><p>Twoje zmiany i kto jest dziś w biurze — zawsze pod ręką.</p></div>'+
+ $('app').innerHTML='<div class="login"><span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span><div class="login-top"><svg class="login-ico" viewBox="0 0 84 84" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#36b3ff"/><stop offset="1" stop-color="#0a4a8c"/></linearGradient></defs><rect width="84" height="84" rx="22" fill="url(#lg)"/><rect x="20" y="22" width="44" height="42" rx="8" fill="#fff"/><rect x="20" y="22" width="44" height="13" rx="8" fill="#ffae2b"/><rect x="20" y="29" width="44" height="6" fill="#ffae2b"/><rect x="29" y="17" width="6" height="12" rx="3" fill="#fff"/><rect x="49" y="17" width="6" height="12" rx="3" fill="#fff"/><g fill="#cdddf0"><circle cx="30" cy="46" r="3"/><circle cx="42" cy="46" r="3"/><circle cx="54" cy="46" r="3" fill="#0077c8"/><circle cx="30" cy="56" r="3"/><circle cx="42" cy="56" r="3"/></g></svg><h1>Grafik zespołu<br><em>SZZ1 · Desk Team</em></h1><p>Twoje zmiany i kto jest dziś w biurze — zawsze pod ręką.</p></div>'+
   '<form class="login-card" id="lf" autocomplete="on"><label class="fld"><span>Login (taki jak w hubie)</span><input id="lLogin" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next" value="'+esc(S.login)+'" required></label>'+
   '<label class="fld"><span>Hasło</span><div class="pw-wrap"><input id="lPw" name="password" type="password" autocomplete="current-password" enterkeyhint="go" required><button type="button" class="pw-eye" id="lEye">pokaż</button></div></label>'+
   '<button class="btn gold" id="lBtn" type="submit">Zaloguj się</button><div class="err" id="lErr">'+esc(msg||'')+'</div>'+
@@ -564,7 +564,7 @@ function bind(){
  m.querySelectorAll('[data-th]').forEach(b=>b.onclick=()=>{store.set('theme',b.dataset.th);setTheme();render();});
  $('outBtn')&&($('outBtn').onclick=e=>{const b=e.currentTarget;if(b.dataset.arm!=='1'){b.dataset.arm='1';b.textContent='Na pewno? Dotknij jeszcze raz';setTimeout(()=>{if(b.isConnected){b.dataset.arm='';b.textContent='Wyloguj się';}},3500);return;}logout();});
  $('clrMe')&&($('clrMe').onclick=()=>{store.del('localMe');go('dzis');});
- const tw=$('tgWrap'),tt=$('tgToday');if(tw&&tt)tw.scrollTop=Math.max(0,tt.offsetTop-80);
+ const tw=$('tgWrap'),tt=$('tgToday');if(tw){tw.scrollLeft=0;if(tt)tw.scrollTop=Math.max(0,tt.offsetTop-80);}
 }
 function setTheme(){const t=store.get('theme','auto'),dark=t==='dark'||(t==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches);
  document.documentElement.dataset.theme=dark?'dark':'light';}

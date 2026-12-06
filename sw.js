@@ -1,7 +1,7 @@
 /* SZZ1 · Grafik — service worker.
    The app shell works offline; the schedule itself is kept by the page (last data shown with its time).
    Bump VERSION on every release so phones pick up the new files. */
-const VERSION = 'szz1-grafik-v1.2.1';
+const VERSION = 'szz1-grafik-v1.2.2';
 const SHELL = ['./', './index.html', './config.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './icons/favicon-32.png'];
 
