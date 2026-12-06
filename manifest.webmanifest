@@ -1,0 +1,17 @@
+{
+  "name": "SZZ1 · Grafik zespołu",
+  "short_name": "SZZ1 Grafik",
+  "description": "Grafik Desk Team SZZ1 — Twoje zmiany i kto jest dziś w biurze.",
+  "lang": "pl",
+  "start_url": "./?source=pwa",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0a4a8c",
+  "theme_color": "#0a4a8c",
+  "icons": [
+    {"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
