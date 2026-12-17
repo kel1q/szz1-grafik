@@ -213,10 +213,7 @@ button.tr:active{background:var(--soft)}
 .noteta{display:block;height:auto;min-height:88px;margin-top:8px;padding:10px 12px;resize:vertical;line-height:1.4}
 .saved{margin-top:10px;padding:10px 12px;border-radius:var(--r2);background:var(--soft);font-size:14.5px;white-space:pre-wrap;overflow-wrap:anywhere}
 
-/* ---------- Gra, Konto ---------- */
-.gm{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 0 14px}
-.gm div{padding:12px;border-radius:var(--r2);background:var(--soft);font-size:14.5px;font-weight:600}
-.gm svg{width:40px;height:40px;margin-bottom:8px}
+/* ---------- Konto ---------- */
 .prof{display:flex;align-items:center;gap:14px}
 .prof .ava{width:64px;height:64px;flex-basis:64px;font-size:22px;background-color:var(--blue)}
 .prof b{display:block;font-size:22px;line-height:1.2;overflow-wrap:anywhere}
@@ -238,8 +235,9 @@ button.tr:active{background:var(--soft)}
 .sheet-h .sub{margin-top:3px;font-size:14px}
 .sheet-h button{width:44px;height:44px;flex:0 0 44px;display:grid;place-items:center;border-radius:var(--r2);background:color-mix(in srgb,currentColor 14%,transparent)}
 
-/* ---------- gra na pełnym ekranie ---------- */
+/* ---------- gry: lista nad dolnym menu, runda na pełnym ekranie ---------- */
 .gov{position:fixed;inset:0;z-index:80;display:flex;padding:var(--st) var(--sr) var(--sb) var(--sl);background:#0F1941;color:#fff}
+.gov.menu{bottom:calc(var(--nav-h) + var(--sb));padding-bottom:0}
 .gov iframe{flex:1;width:100%;height:100%;border:0}
 .gmsg{margin:auto;padding:24px;max-width:340px;text-align:center}
 .gmsg .btn{margin-top:16px}

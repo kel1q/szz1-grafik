@@ -2,7 +2,7 @@
 'use strict';
 const CFG=window.SZZ1_CONFIG||{};
 const DEMO=!CFG.API_URL||/[?&]demo\b/.test(location.search);
-const VERSION='2.1.0';
+const VERSION='2.2.0';
 const $=id=>document.getElementById(id);
 const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store={get(k,d){try{const v=localStorage.getItem('szz1.'+k);return v==null?d:JSON.parse(v);}catch(e){return d;}},
@@ -77,7 +77,7 @@ function drawLogin(msg){
    if(navigator.vibrate)navigator.vibrate(10);start();})
    .catch(err=>{if(!$('lBtn'))return;b.disabled=false;b.textContent='Zaloguj się';$('lErr').textContent=netErr(err)?'Brak internetu albo serwer nie odpowiada.':err.message;});};
 }
-function logout(expired){closeGame();closeSheet();['token','me','avatar','avatars','months','syncedAt','game'].forEach(store.del);Object.assign(S,{token:'',me:'',avatar:'',avatars:{},months:{},syncedAt:'',game:false});drawLogin(expired?'Sesja wygasła — zaloguj się ponownie.':'');}
+function logout(expired){closeGame();gameHtml='';gamePend=null;closeSheet();['token','me','avatar','avatars','months','syncedAt','game'].forEach(store.del);Object.assign(S,{token:'',me:'',avatar:'',avatars:{},months:{},syncedAt:'',game:false});drawLogin(expired?'Sesja wygasła — zaloguj się ponownie.':'');}
 
 /* ---------- data ---------- */
 function load(key,quiet){
@@ -86,12 +86,12 @@ function load(key,quiet){
  return api({action:'schedule',token:S.token,month:key||'',hash:known&&known.hash||''}).then(r=>{
   const d=r.data||{};let data;
   if(d.same&&S.months[d.key])data=S.months[d.key];else{data=d;S.months[d.key]=data;}
-  S.key=data.key;S.me=r.me||S.me;if(typeof r.game==='boolean'&&r.game!==S.game){S.game=r.game;store.set('game',S.game);drawTabs();if(!S.game&&S.tab==='gra')S.tab='dzis';}if(r.avatar!==undefined)S.avatar=r.avatar||'';if(r.avatars)S.avatars=r.avatars;
+  S.key=data.key;S.me=r.me||S.me;if(typeof r.game==='boolean'&&r.game!==S.game){S.game=r.game;store.set('game',S.game);drawTabs();if(!S.game){gameHtml='';if(S.tab==='gra')S.tab='dzis';}}if(r.avatar!==undefined)S.avatar=r.avatar||'';if(r.avatars)S.avatars=r.avatars;
   S.offline=false;S.syncedAt=new Date().toISOString();
   // keep at most 4 months on the phone
   const ks=Object.keys(S.months).sort();while(ks.length>4){delete S.months[ks.shift()];}
   store.set('months',S.months);store.set('me',S.me);store.set('avatar',S.avatar);store.set('avatars',S.avatars);store.set('syncedAt',S.syncedAt);
-  S.busy=false;spinRefresh(false);render();
+  S.busy=false;spinRefresh(false);render();if(S.game)setTimeout(()=>{if(S.token&&S.game)loadGameHtml().catch(()=>{});},1500);
  }).catch(e=>{S.busy=false;spinRefresh(false);if(!S.token)return;
   if(netErr(e)){S.offline=true;render();if(!quiet)toast('Brak internetu — pokazuję ostatni zapisany grafik.');}
   else{toast(e.message);render();}});
@@ -140,6 +140,7 @@ function render(){
  const v=({dzis:vToday,miesiac:vMonth,zespol:vTeam,gra:vGame,konto:vAccount}[S.tab])();
  m.innerHTML=(v.band?'<div class="band">'+v.band+'</div>':'')+'<div class="body'+(same?'':' enter')+'">'+(S.offline?'<div class="offline">'+ic('off')+'<span>Brak internetu. Grafik zapisany o '+esc(timeOf(S.syncedAt))+'.</span></div>':'')+v.body+'</div>';
  keep.forEach(x=>{const e=$(x[0]);if(e&&x[1])e.value=x[1];});
+ if(S.tab==='gra')openGame();else closeGame();
  bind(!same);if(foc&&$(foc))$(foc).focus({preventScroll:true});
  lastTab=S.tab;
 }
@@ -261,28 +262,26 @@ function vTeam(){
 
 /* ---------- GRA — tylko dla roli Beta Tester ----------
    Kodu gry i naklejek NIE MA w tym (publicznym) repozytorium. Serwer oddaje grę dopiero po sprawdzeniu tokenu i roli z huba. */
-function vGame(){
- const g=[['Змейка','<path d="M8 28c0-8 12-8 12 0s12 8 12 0V14" fill="none" stroke="#2175D9" stroke-width="7" stroke-linecap="round"/><circle cx="32" cy="11" r="6" fill="#FFB511"/>'],
-  ['Лови коллегу','<path d="M5 20h30v15H5z" fill="#C98F52"/><path d="M5 20l5-7h20l5 7z" fill="#A87238"/><circle cx="20" cy="13" r="8" fill="#FFB511"/><path d="M5 20h30v6H5z" fill="#B67D42"/>'],
-  ['Прыжки','<path d="M4 36h32" stroke="#6BA5B4" stroke-width="4" stroke-linecap="round"/><path d="M22 20h12v14H22z" fill="#C98F52"/><circle cx="11" cy="13" r="7" fill="#FFB511"/><path d="M7 26l4-3 4 3" fill="none" stroke="#2175D9" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>'],
-  ['Склад-3','<rect x="4" y="4" width="14" height="14" rx="3" fill="#FFB511"/><rect x="22" y="4" width="14" height="14" rx="3" fill="#2175D9"/><rect x="4" y="22" width="14" height="14" rx="3" fill="#2175D9"/><rect x="22" y="22" width="14" height="14" rx="3" fill="#E74536"/>']];
- return {body:'<div class="card"><div class="gm">'+g.map(x=>'<div><svg viewBox="0 0 40 40" aria-hidden="true">'+x[1]+'</svg>'+x[0]+'</div>').join('')+'</div><button class="btn gold" id="playGame">Zagraj</button></div>'+
-  '<p class="note center">Wyniki zapisują się pod Twoim imieniem z grafiku. Zakładkę widzą tylko osoby z rolą Beta Tester.</p>'};}
-async function loadGameHtml(){const r=await api({action:'game',token:S.token});if(!r.html)throw new Error('Serwer nie zwrócił gry.');return r.html;}
+function vGame(){return {body:''};} // ekran gry leży nad treścią (#gov), dolne menu zostaje widoczne
+let gameHtml='',gamePend=null,gameFull=false;
+// gra jest tylko w pamięci (nie w plikach telefonu); pobieramy ją wcześniej, żeby zakładka otwierała się od razu
+function loadGameHtml(){if(gameHtml)return Promise.resolve(gameHtml);if(gamePend)return gamePend;const tk=S.token;
+ gamePend=api({action:'game',token:tk}).then(r=>{gamePend=null;if(!r.html)throw new Error('Serwer nie zwrócił gry.');if(S.token===tk)gameHtml=r.html;return r.html;},e=>{gamePend=null;throw e;});return gamePend;}
 function openGame(){
- if(!S.game){toast('Gra jest tylko dla roli Beta Tester.');return;}
- closeGame();const ov=document.createElement('div');ov.className='gov';ov.id='gov';ov.innerHTML='<div class="gmsg"><span class="spin" style="display:inline-block"></span><br>Ładuję grę…</div>';document.body.appendChild(ov);
- const leave=()=>{if(history.state&&history.state.game)history.back();else closeGame();};
- window.gameBridge={me:myName()||S.login,close:leave,
+ if(!S.game)return;if($('gov'))return;
+ const ov=document.createElement('div');ov.className='gov menu';ov.id='gov';ov.innerHTML='<div class="gmsg"><span class="spin" style="display:inline-block"></span><br>Ładuję gry…</div>';document.body.appendChild(ov);
+ window.gameBridge={me:myName()||S.login,close:()=>go('dzis'),
+  // start rundy: gra zajmuje cały ekran, menu gier: wraca dolny pasek
+  full:on=>{if(!ov.isConnected||on===gameFull)return;gameFull=on;ov.classList.toggle('menu',!on);if(on)history.pushState({game:1},'','#gra');else if(history.state&&history.state.game)history.back();},
   save:o=>api({action:'gameSave',token:S.token,game:o.game,level:o.level,score:o.score}).then(r=>({best:r.best,record:r.record,top:r.top})),
   top:o=>api({action:'gameTop',token:S.token,game:o.game,level:o.level}).then(r=>r.top)};
  loadGameHtml().then(html=>{if(!ov.isConnected)return;const f=document.createElement('iframe');f.title='Gra';f.srcdoc=html;ov.innerHTML='';ov.appendChild(f);f.onload=()=>f.focus();})
-  .catch(e=>{if(!ov.isConnected)return;const m=netErr(e)?'Brak internetu — gra potrzebuje połączenia przy starcie.':e.message;
-   if(/Beta Tester/.test(m)){S.game=false;store.set('game',false);drawTabs();}
-   ov.innerHTML='<div class="gmsg">'+esc(m)+'<button type="button" class="btn gold" id="govX">Zamknij</button></div>';$('govX').onclick=()=>{leave();render();};});
- history.pushState({game:1},'','#gra');}
-function closeGame(){const g=$('gov');if(g)g.remove();window.gameBridge=null;}
-window.addEventListener('popstate',()=>{if($('gov'))closeGame();});
+  .catch(e=>{if(!ov.isConnected)return;const m=netErr(e)?'Brak internetu. Gry potrzebują połączenia przy pierwszym otwarciu.':e.message;
+   if(/Beta Tester/.test(m)){S.game=false;store.set('game',false);closeGame();drawTabs();home();toast(m);return;}
+   ov.innerHTML='<div class="gmsg">'+esc(m)+'<button type="button" class="btn gold" id="govX">Spróbuj ponownie</button></div>';$('govX').onclick=()=>{closeGame();openGame();};});}
+function closeGame(){const g=$('gov');if(g)g.remove();gameFull=false;window.gameBridge=null;}
+// przycisk „wstecz” w trakcie rundy wraca do listy gier
+window.addEventListener('popstate',()=>{const g=$('gov');if(!g||!gameFull)return;gameFull=false;g.classList.add('menu');const f=g.querySelector('iframe');try{f.contentWindow.toMenu();}catch(e){}});
 
 /* ---------- Konto ---------- */
 function vAccount(){
@@ -327,7 +326,6 @@ function bind(fresh){
  const m=$('main'),rf=$('ringFg');if(rf&&fresh)requestAnimationFrame(()=>requestAnimationFrame(()=>{rf.style.strokeDashoffset=rf.dataset.off;}));else if(rf)rf.style.strokeDashoffset=rf.dataset.off;
  m.querySelectorAll('[data-day]').forEach(b=>b.onclick=()=>openDay(b.dataset.day));
  if(S.tab==='dzis')bindTasks(m,todayIso(),render);
- if($('playGame'))$('playGame').onclick=openGame;
  if($('clrNotes'))arm($('clrNotes'),'Na pewno usunąć? Dotknij jeszcze raz',()=>{store.del(nKey());toast('Notatki usunięte z tego telefonu.');render();});
  if($('outBtn'))arm($('outBtn'),'Na pewno? Dotknij jeszcze raz',()=>logout());
  if($('clrMe'))$('clrMe').onclick=()=>{store.del('localMe');go('dzis');};
@@ -346,7 +344,7 @@ let tT=0;function toast(msg){document.querySelector('.toast')?.remove();const t=
 let hiddenAt=0,swReg=null;
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){hiddenAt=Date.now();if(sheetFlush)sheetFlush();return;}
  if(swReg)swReg.update().catch(()=>{});
- if(!S.token||$('gov'))return;if(hiddenAt&&Date.now()-hiddenAt>5*60000&&$('main')&&!$('sheet'))home();
+ if(!S.token||gameFull)return;if(hiddenAt&&Date.now()-hiddenAt>5*60000&&$('main')&&!$('sheet'))home();
  if(!S.syncedAt||Date.now()-Date.parse(S.syncedAt)>120000)load(keyOf(todayIso()),true);});
 window.addEventListener('online',()=>{if(S.token)load(S.key,true);});
 
