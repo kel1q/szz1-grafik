@@ -2,7 +2,7 @@
 'use strict';
 const CFG=window.SZZ1_CONFIG||{};
 const DEMO=!CFG.API_URL||/[?&]demo\b/.test(location.search);
-const VERSION='2.2.0';
+const VERSION='2.3.0';
 const $=id=>document.getElementById(id);
 const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store={get(k,d){try{const v=localStorage.getItem('szz1.'+k);return v==null?d:JSON.parse(v);}catch(e){return d;}},
@@ -274,6 +274,7 @@ function openGame(){
   // start rundy: gra zajmuje cały ekran, menu gier: wraca dolny pasek
   full:on=>{if(!ov.isConnected||on===gameFull)return;gameFull=on;ov.classList.toggle('menu',!on);if(on)history.pushState({game:1},'','#gra');else if(history.state&&history.state.game)history.back();},
   save:o=>api({action:'gameSave',token:S.token,game:o.game,level:o.level,score:o.score}).then(r=>({best:r.best,record:r.record,top:r.top})),
+  room:o=>api(Object.assign({action:'room',token:S.token},o)), // gra online: pokoje i ruchy
   top:o=>api({action:'gameTop',token:S.token,game:o.game,level:o.level}).then(r=>r.top)};
  loadGameHtml().then(html=>{if(!ov.isConnected)return;const f=document.createElement('iframe');f.title='Gra';f.srcdoc=html;ov.innerHTML='';ov.appendChild(f);f.onload=()=>f.focus();})
   .catch(e=>{if(!ov.isConnected)return;const m=netErr(e)?'Brak internetu. Gry potrzebują połączenia przy pierwszym otwarciu.':e.message;
