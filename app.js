@@ -5,7 +5,7 @@
    Zadania i notatki są tylko na telefonie (localStorage), osobno dla każdego loginu. */
 const CFG=window.SZZ1_CONFIG||{};
 const DEMO=!CFG.API_URL||/[?&]demo\b/.test(location.search);
-const VERSION='3.0.0';
+const VERSION='3.1.0';
 const $=id=>document.getElementById(id);
 const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store={get(k,d){try{const v=localStorage.getItem('szz1.'+k);return v==null?d:JSON.parse(v);}catch(e){return d;}},
@@ -13,6 +13,14 @@ const store={get(k,d){try{const v=localStorage.getItem('szz1.'+k);return v==null
  del(k){try{localStorage.removeItem('szz1.'+k);}catch(e){}}};
 // v3: zdjęcia i gra usunięte — sprzątamy stare dane z telefonu
 ['avatar','avatars','game'].forEach(store.del);
+// v3.1 (RODO): stary zapis grafiku miał powody nieobecności i nadgodziny wszystkich osób — kasujemy go raz
+if(!store.get('rodo1',false)){store.del('months');store.set('rodo1',true);}
+/* RODO: o innych osobach telefon wie tylko, czy mają dniówkę albo nockę.
+   Powody nieobecności, urlopy i nadgodziny innych osób są usuwane przed zapisem (a docelowo już na serwerze — plik server/rodo.gs). */
+const PRIV=v=>{const u=String(v||'').trim().toUpperCase().replace(/\s+/g,' ');return /^I( 100%)?$/.test(u)?'I':/^II( 100%)?$/.test(u)?'II':'';};
+function privatize(data,me){if(!data||!Array.isArray(data.people)||!Array.isArray(data.days))return data;
+ const i=me?data.people.findIndex(p=>p.name===me):-1;
+ data.days.forEach(r=>{r.codes=(r.codes||[]).map((c,j)=>j===i?c:PRIV(c));});return data;}
 
 /* ---------- kody zmian ---------- */
 const DESC={I:'Dniówka',II:'Nocka',UW:'Urlop wypoczynkowy',UZ:'Urlop na żądanie',L4:'Chorobowe',UO:'Opiekuńczy',SW:'Siła wyższa',KREW:'Dawstwo krwi',UU:'Urlop urodzinowy',MP:'Badania medycyny pracy',W:'Wolne',WYJ:'Wyjazd'};
@@ -24,7 +32,7 @@ function code(raw){const s=String(raw||'').trim();if(!s)return null;const u=s.to
  if(/^WYJAZD/.test(u))return {k:'WYJ',label:'WYJ',desc:'Wyjazd'};
  return {k:'X',label:s.slice(0,5),desc:s};}
 const codeName=c=>c.k==='I'?'Dniówka':c.k==='II'?'Nocka':c.desc;
-const word=c=>!c?'brak wpisu':c.work?(c.k==='I'?'dniówka':'nocka'):c.off?'wolne':c.desc.toLowerCase();
+const word=c=>!c?'bez zmiany':c.work?(c.k==='I'?'dniówka':'nocka'):c.off?'wolne':c.desc.toLowerCase();
 const TINY={KREW:'KR',WYJ:'WY'};
 const tiny=c=>TINY[c.k]||(c.k==='X'?c.label.slice(0,2):c.label);
 const ORD=Object.keys(DESC),sorted=u=>Object.values(u).sort((a,b)=>(ORD.indexOf(a.k)+1||99)-(ORD.indexOf(b.k)+1||99));
@@ -51,7 +59,7 @@ const cap=s=>String(s).replace(/^./,x=>x.toUpperCase());
 /* ---------- stan ---------- */
 const S={token:store.get('token',''),login:store.get('login',''),me:store.get('me',''),
  months:store.get('months',{}),key:'',tab:'dzis',busy:false,offline:false,syncedAt:store.get('syncedAt',''),
- gview:store.get('gview','me'),week:0,pfilter:store.get('pfilter','all'),qaDate:''};
+ gview:store.get('gview','me'),bdays:store.get('bdays',[]),whoDay:'tod',week:0,pfilter:store.get('pfilter','all'),qaDate:''};
 const myName=()=>S.me||store.get('localMe','');
 
 /* ---------- API ---------- */
@@ -85,6 +93,7 @@ const ICON={
  beach:'<path d="M4 20h16"/><path d="M12 20V9"/><path d="M4.5 9a7.5 7.5 0 0 1 15 0z"/>',
  off:'<path d="M3 3l18 18M8.5 15.5a5 5 0 0 1 7 0M5 12a10 10 0 0 1 4-2.4M14.5 9.4A10 10 0 0 1 19 12M12 19h.01"/>',
  move:'<path d="M4 12h12M12 6l6 6-6 6"/><path d="M20 5v14"/>',
+ cake:'<path d="M4 20.5h16"/><path d="M5.5 20.5v-7a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v7"/><path d="M5.5 15.5c1.2 1 2.4 1 3.2 0s2-1 2.8 0 2 1 2.8 0 2-1 3.2 0"/><path d="M12 11.5V8"/><path d="M12 3.5c1 1.2 1.3 2.4 0 3.5-1.3-1.1-1-2.3 0-3.5z"/>',
  alert:'<path d="M12 4 2.8 19.5h18.4z"/><path d="M12 10v4M12 17h.01"/>'};
 const ic=(k,c)=>'<svg class="ic'+(c?' '+c:'')+'" viewBox="0 0 24 24" aria-hidden="true">'+ICON[k]+'</svg>';
 const pill=c=>'<span class="pill k-'+c.k+'">'+esc(c.label)+'</span>';
@@ -107,7 +116,7 @@ function drawLogin(msg){
    buzz(10);start();})
    .catch(err=>{if(!$('lBtn'))return;b.disabled=false;b.textContent='Zaloguj się';$('lErr').textContent=netErr(err)?'Brak internetu albo serwer nie odpowiada.':err.message;});};
 }
-function logout(expired){closeSheet();['token','me','months','syncedAt'].forEach(store.del);Object.assign(S,{token:'',me:'',months:{},syncedAt:''});drawLogin(expired?'Sesja wygasła — zaloguj się ponownie.':'');}
+function logout(expired){closeSheet();['token','me','months','syncedAt','bdays'].forEach(store.del);Object.assign(S,{token:'',me:'',months:{},syncedAt:'',bdays:[]});drawLogin(expired?'Sesja wygasła — zaloguj się ponownie.':'');}
 const buzz=n=>{try{if(navigator.vibrate)navigator.vibrate(n);}catch(e){}};
 
 /* ---------- dane ---------- */
@@ -116,8 +125,9 @@ function load(key,quiet){
  if(!quiet){S.busy=true;spinRefresh(true);}
  return api({action:'schedule',token:S.token,month:key||'',hash:known&&known.hash||''}).then(r=>{
   const d=r.data||{};let data;
-  if(d.same&&S.months[d.key])data=S.months[d.key];else{data=d;S.months[d.key]=data;}
-  S.key=data.key;S.me=r.me||S.me;
+  S.me=r.me||S.me;
+  if(d.same&&S.months[d.key])data=S.months[d.key];else{data=privatize(d,S.me);S.months[d.key]=data;}
+  S.key=data.key;if(Array.isArray(r.birthdays)){S.bdays=r.birthdays;store.set('bdays',S.bdays);}
   S.offline=false;S.syncedAt=new Date().toISOString();
   const ks=Object.keys(S.months).sort();while(ks.length>4){delete S.months[ks.shift()];}
   store.set('months',S.months);store.set('me',S.me);store.set('syncedAt',S.syncedAt);
@@ -236,7 +246,7 @@ function monthStats(data,i){const H=data.shiftHours||10,o={shifts:0,ot:0,paid:0,
 
 /* ---------- komórka dnia ---------- */
 function dayCell(iso,c,o){const d=dOf(iso),dw=d.getDay(),t=todayIso(),n=openCount(iso);
- return '<button class="cd k-'+(c?c.k:'X')+(o&&o.tall?' tall':'')+(dw===0||dw===6?' we':'')+(iso===t?' today':'')+(iso<t?' past':'')+'" data-day="'+iso+'" aria-label="'+esc(plLong(iso)+', '+word(c)+(n?', zadania: '+n:''))+'">'+(o&&o.tall?'<small>'+(iso===t?'dziś':DOW[dw])+'</small>':'')+'<span class="n">'+d.getDate()+'</span>'+(c&&c.k!=='W'?'<span class="c">'+esc(c.label)+'</span>':'')+(hasNotes(iso)?'<i class="dot'+(n?'':' ok')+'"></i>':'')+'</button>';}
+ return '<button class="cd k-'+(c?c.k:'X')+(o&&o.tall?' tall':'')+(dw===0||dw===6?' we':'')+(iso===t?' today':'')+(iso<t?' past':'')+'" data-day="'+iso+'" aria-label="'+esc(plLong(iso)+', '+word(c)+(n?', zadania: '+n:''))+'">'+(o&&o.tall?'<small>'+(iso===t?'dziś':DOW[dw])+'</small>':'')+'<span class="n">'+d.getDate()+'</span>'+(c&&c.k!=='W'?'<span class="c">'+esc(c.label)+'</span>':'')+(hasNotes(iso)?'<i class="dot'+(n?'':' ok')+'"></i>':'')+(bdaysOn(iso).length?'<i class="bdm">'+ic('cake')+'</i>':'')+'</button>';}
 
 /* ---------- Dziś ---------- */
 function vToday(){
@@ -249,14 +259,17 @@ function vToday(){
   let off='',work='';for(let n=1;n<45&&(!off||!work);n++){const iso=addDays(t,n),x=myCode(iso);if(x===undefined)break;if(!off&&x&&!x.work)off=relD(iso);if(!work&&x&&x.work)work=relD(iso)+' · '+(x.k==='I'?'dniówka':'nocka');}
   const ct=myCode(addDays(t,1)),facts=['<div><span>Jutro</span><b>'+esc(cap(word(ct)))+'</b></div>'];
   if(c&&c.work&&off&&off!=='jutro')facts.push('<div><span>Najbliższe wolne</span><b>'+esc(off)+'</b></div>');
+  if(c&&c.work){const r=dayRow(data,t),co=data.people.filter((p,j)=>j!==i&&(code(r&&r.codes[j])||{}).k===c.k).map(p=>p.name);facts.unshift('<div><span>Z Tobą na zmianie</span><b>'+(co.length?esc(co.join(', ')):'sam(a)')+'</b></div>');}
   if(!(c&&c.work)&&work&&!/^jutro/.test(work))facts.push('<div><span>Następna zmiana</span><b>'+esc(work)+'</b></div>');
   const sub=c&&c.ot?'Nadgodziny · '+(data.shiftHours||10)+' h':c&&c.work?'Twoja zmiana · '+(data.shiftHours||10)+' h':c&&c.off?'Dzień wolny — odpocznij':c?'Dzień nieobecności':'W grafiku nic nie ma';
   out+='<section class="hero k-'+k+'"><div class="hero-main"><div><span class="hero-lbl">Dziś</span><div class="hero-big'+(big.length>10?' long':'')+'">'+esc(big)+'</div><div class="hero-sub">'+esc(sub)+'</div></div><div class="illu">'+illu(c)+'</div></div><div class="hero-facts">'+facts.join('')+'</div></section>';
   let w='';for(let n=0;n<14;n++){const iso=addDays(t,n);w+=dayCell(iso,myCode(iso),{tall:1});}
   out+='<div class="strip" data-scrollx>'+w+'</div>';
  }
+ out+=bdayCard();
  out+=todayTasks();
- out+='<div class="sec"><h3>Dziś w biurze</h3></div>'+whoHtml(dayRow(data,t),data);
+ const wd=S.whoDay==='tom'?addDays(t,1):t,wdata=S.months[keyOf(wd)];
+ out+='<div class="sec"><h3>Kto pracuje</h3><div class="seg sm">'+[['tod','Dziś'],['tom','Jutro']].map(x=>'<button data-wd="'+x[0]+'" class="'+((S.whoDay||'tod')===x[0]?'on':'')+'">'+x[1]+'</button>').join('')+'</div></div>'+(wdata?whoHtml(dayRow(wdata,wd),wdata):'<div class="card muted">Grafik na ten dzień jeszcze się nie pobrał.</div>');
  if(i>=0){const M=monthStats(data,i),pct=Math.min(100,Math.round(M.hours/M.norm*100));
   out+='<button class="card month-mini" data-go="liczby"><div class="mm-t"><span>'+esc(cap(String(data.label||'').split(' ')[0]))+' · godziny</span><b>'+M.hours+' <small>/ '+M.norm+' h</small></b></div><div class="bar"><i style="width:'+pct+'%"></i></div><div class="mm-f"><span>'+pl(M.shifts,'zmiana','zmiany','zmian')+'</span>'+(M.otHours?'<span>+'+M.otHours+' h nadgodzin</span>':'')+'<span class="go">Statystyki'+ic('next')+'</span></div></button>';}
  return {head,body:out};
@@ -272,12 +285,24 @@ function todayTasks(){const t=todayIso(),d=notesDay(t),od=overdue(),left=d.t.fil
   (up?'<button class="link" data-go="plan">W tym tygodniu jeszcze '+pl(up,'zadanie','zadania','zadań')+ic('next')+'</button>':'')+'</div>';}
 function whoHtml(r,data){
  if(!r)return '<div class="card muted">Brak wiersza dla tego dnia w grafiku.</div>';
- const me=myName(),g={I:[],II:[],abs:[]};
- data.people.forEach((p,i)=>{const c=code(r.codes[i]);if(!c)return;if(c.work)g[c.k].push([p.name,c]);else if(!c.off)g.abs.push([p.name,c]);});
- const tile=(k,name,icn,a)=>'<div class="who k-'+k+'"><div class="wh">'+ic(icn)+'<span>'+name+'</span><b>'+a.length+'</b></div>'+(a.length?'<ul>'+a.map(x=>'<li class="'+(x[0]===me?'me':'')+'">'+ava(x[0])+'<span>'+esc(x[0])+(x[0]===me?' · Ty':'')+(x[1].ot?' <em>+</em>':'')+'</span></li>').join('')+'</ul>':'<p class="muted">nikt</p>')+'</div>';
- return '<div class="duo">'+tile('I','Dniówka','sun',g.I)+tile('II','Nocka','moon',g.II)+'</div>'+
-  (g.abs.length?'<div class="absent"><span class="absent-l">Nieobecni</span>'+g.abs.map(x=>'<span class="chip sm'+(x[0]===me?' me':'')+'">'+esc(x[0])+pill(x[1])+'</span>').join('')+'</div>':'');
+ // RODO: tylko kto ma dniówkę / nockę — bez powodów nieobecności i bez cudzych nadgodzin
+ const me=myName(),g={I:[],II:[]};let mine=null;
+ data.people.forEach((p,i)=>{const c=code(r.codes[i]);if(p.name===me)mine=c;if(c&&c.work)g[c.k].push([p.name,p.name===me&&c.ot]);});
+ const tile=(k,name,icn,a)=>'<div class="who k-'+k+(mine&&mine.k===k?' mine':'')+'"><div class="wh">'+ic(icn)+'<span>'+name+'</span><b>'+a.length+'</b></div>'+(a.length?'<ul>'+a.map(x=>'<li class="'+(x[0]===me?'me':'')+'">'+ava(x[0])+'<span>'+esc(x[0])+(x[0]===me?' · Ty':'')+(x[1]?' <em>+</em>':'')+'</span></li>').join('')+'</ul>':'<p class="muted">nikt</p>')+'</div>';
+ const bd=bdaysOn(r.date);
+ return '<div class="duo">'+tile('I','Dniówka','sun',g.I)+tile('II','Nocka','moon',g.II)+'</div>'+(bd.length?'<div class="bd-line">'+ic('cake')+'<span>Urodziny: <b>'+esc(bd.join(', '))+'</b></span></div>':'');
 }
+/* ---------- urodziny (lista przychodzi z serwera po zalogowaniu, nie ma jej w publicznym kodzie) ---------- */
+const bdList=()=>Array.isArray(S.bdays)?S.bdays.filter(x=>x&&x.name&&/^\d\d-\d\d$/.test(x.date)):[];
+const bdaysOn=iso=>bdList().filter(x=>x.date===String(iso).slice(5)).map(x=>x.name);
+function bdNext(){const t=todayIso(),y=+t.slice(0,4);return bdList().map(x=>{let iso=y+'-'+x.date;if(iso<t)iso=(y+1)+'-'+x.date;return {name:x.name,iso:iso,in:Math.round((dOf(iso)-dOf(t))/864e5)};}).sort((a,b)=>a.in-b.in);}
+const inDays=n=>n===0?'dziś':n===1?'jutro':'za '+pl(n,'dzień','dni','dni');
+function bdayCard(){const nx=bdNext(),today=nx.filter(x=>x.in===0),soon=nx.filter(x=>x.in>0&&x.in<=14);
+ if(!today.length&&!soon.length)return '';
+ return (today.length?'<div class="bday-hero">'+ic('cake')+'<div><small>Dziś urodziny</small><b>'+esc(today.map(x=>x.name).join(' i '))+'</b><span>Złóż życzenia!</span></div><i class="conf"></i></div>':'')+
+  (soon.length?'<div class="card bd-soon"><div class="ch">'+ic('cake')+'<h3>Urodziny wkrótce</h3></div><div class="pick">'+soon.slice(0,4).map(x=>'<span class="chip">'+ava(x.name)+esc(x.name)+'<small>'+esc(dOf(x.iso).getDate()+' '+MON[dOf(x.iso).getMonth()].slice(0,3)+' · '+inDays(x.in))+'</small></span>').join('')+'</div></div>':'');}
+function bdayAll(){const nx=bdNext();if(!nx.length)return '';
+ return '<div class="card"><div class="ch">'+ic('cake')+'<h3>Urodziny zespołu</h3><small>'+nx.length+' osób</small></div><div class="rows">'+nx.map(x=>{const d=dOf(x.iso);return '<div class="rw'+(x.in===0?' hot':'')+'">'+ava(x.name)+'<span>'+esc(x.name)+'</span><small>'+d.getDate()+' '+MON[d.getMonth()]+'</small><b>'+inDays(x.in)+'</b></div>';}).join('')+'</div></div>';}
 
 /* ---------- Planer ---------- */
 function vPlan(){
@@ -292,10 +317,12 @@ function vPlan(){
  out+='<div class="wk-sum"><div><b>'+shifts+'</b><span>'+pl(shifts,'zmiana','zmiany','zmian').split(' ')[1]+'</span></div><div><b>'+(all-done)+'</b><span>otwarte</span></div><div><b>'+done+'</b><span>zrobione</span></div><div class="seg sm">'+[['all','Wszystko'],['open','Otwarte']].map(x=>'<button data-pf="'+x[0]+'" class="'+(S.pfilter===x[0]?'on':'')+'">'+x[1]+'</button>').join('')+'</div></div>';
  const od=S.week===0?overdue():[];
  if(od.length)out+='<div class="card od"><div class="ch">'+ic('alert')+'<h3>Zaległe</h3><button class="link sm" id="odAll">Wszystkie na dziś</button></div><ul class="todo">'+od.map(x=>taskLi(x[0],x[1],{date:1,move:1})).join('')+'</ul></div>';
+ out+='<div class="timeline">';
  for(let n=0;n<7;n++){
   const iso=addDays(mon,n),d=dOf(iso),c=myCode(iso),nd=notesDay(iso),list=S.pfilter==='open'?nd.t.filter(x=>!x.d):nd.t;
-  out+='<section class="pday'+(iso===t?' today':'')+(iso<t?' past':'')+'"><button class="pday-h" data-day="'+iso+'"><span class="pd-n'+(d.getDay()%6===0?' we':'')+'">'+d.getDate()+'</span><span class="pd-t"><b>'+cap(iso===t?'dziś':iso===addDays(t,1)?'jutro':DOWL[d.getDay()])+'</b><small>'+(iso===t||iso===addDays(t,1)?DOWL[d.getDay()]+', ':'')+d.getDate()+' '+MON[d.getMonth()]+'</small></span>'+(c?'<span class="pd-s k-'+c.k+'">'+esc(c.work?(c.k==='I'?'Dniówka':'Nocka')+(c.ot?' +':''):c.off?'Wolne':c.label)+'</span>':'')+ic('plus','pd-add')+'</button>'+
+  out+='<section class="pday'+(c&&c.work?' work k-'+c.k:'')+(iso===t?' today':'')+(iso<t?' past':'')+'"><button class="pday-h" data-day="'+iso+'"><span class="pd-n'+(d.getDay()%6===0?' we':'')+'">'+d.getDate()+'</span><span class="pd-t"><b>'+cap(iso===t?'dziś':iso===addDays(t,1)?'jutro':DOWL[d.getDay()])+'</b><small>'+(iso===t||iso===addDays(t,1)?DOWL[d.getDay()]+', ':'')+d.getDate()+' '+MON[d.getMonth()]+'</small></span>'+(c?'<span class="pd-s k-'+c.k+'">'+esc(c.work?(c.k==='I'?'Dniówka':'Nocka')+(c.ot?' +':''):c.off?'Wolne':c.label)+'</span>':'')+ic('plus','pd-add')+'</button>'+(bdaysOn(iso).length?'<div class="bd-line sm">'+ic('cake')+'<span>Urodziny: <b>'+esc(bdaysOn(iso).join(', '))+'</b></span></div>':'')+
    taskList(iso,list)+(nd.n?'<button class="saved" data-day="'+iso+'">'+ic('note')+'<span>'+esc(nd.n)+'</span></button>':'')+'</section>';}
+ out+='</div>';
  out+='<p class="note center">Zadania i notatki są tylko na tym telefonie. Dotknij dnia, żeby dodać notatkę.</p>';
  return {head,body:out};
 }
@@ -327,7 +354,7 @@ function teamTable(data){
    order.map(i=>{const p=data.people[i],c=code(r.codes[i]);if(c)used[c.k]=c;return '<span class="td'+(p.name===me?' me':'')+'">'+(c&&c.k!=='W'?'<i class="k-'+c.k+'">'+esc(tiny(c))+'</i>':c?'<i class="w">·</i>':'')+'</span>';}).join('')+'<span class="td obs">'+esc(r.obsI||'·')+'/'+esc(r.obsII||'·')+'</span></button>';}).join('');
  const tbl='<div class="tg'+(n>8?' dense':'')+'" style="--n:'+n+(many?';min-width:'+(54+n*30+40)+'px':'')+'">'+head+rows+'</div>';
  return '<div class="card tg-card'+(many?' scroll':'')+'"'+(many?' data-scrollx':'')+'>'+tbl+'</div>'+
-  '<div class="legend">'+sorted(used).filter(c=>c.k!=='W').map(c=>'<span class="k-'+c.k+'"><i></i>'+esc((c.k==='X'?'':tiny(c).replace('+','')+' · ')+codeName(c).replace(' · nadgodziny',''))+'</span>').join('')+'</div><p class="note">„+” to nadgodziny, „·” to wolne. I/II — obsada dniówki i nocki. Dotknij dnia, żeby zobaczyć szczegóły.</p>';
+  bdayAll()+'<div class="legend">'+sorted(used).filter(c=>c.k!=='W').map(c=>'<span class="k-'+c.k+'"><i></i>'+esc((c.k==='X'?'':tiny(c).replace('+','')+' · ')+codeName(c).replace(' · nadgodziny',''))+'</span>').join('')+'</div><p class="note">U innych osób widzisz tylko dniówkę i nockę. Powody nieobecności, urlopy i nadgodziny są prywatne (RODO), więc pokazujemy je wyłącznie ich właścicielowi. I/II to obsada dniówki i nocki.</p>';
 }
 
 /* ---------- Statystyki ---------- */
@@ -433,6 +460,7 @@ function bind(fresh){
  if($('icsBtn'))$('icsBtn').onclick=exportIcs;
  m.querySelectorAll('[data-me]').forEach(b=>b.onclick=()=>{store.set('localMe',b.dataset.me);render();});
  m.querySelectorAll('[data-wk]').forEach(b=>b.onclick=()=>{const v=+b.dataset.wk;S.week=v===0?0:S.week+v;S.qaDate='';render();});
+ m.querySelectorAll('[data-wd]').forEach(b=>b.onclick=()=>{S.whoDay=b.dataset.wd;render();});
  m.querySelectorAll('[data-pf]').forEach(b=>b.onclick=()=>{S.pfilter=b.dataset.pf;store.set('pfilter',S.pfilter);render();});
  m.querySelectorAll('[data-gv]').forEach(b=>b.onclick=()=>{S.gview=b.dataset.gv;store.set('gview',S.gview);lastTab='';render();});
  m.querySelectorAll('[data-mo]').forEach(b=>b.onclick=()=>{const d=cur();if(!d)return;const ms=d.months||[],i=ms.findIndex(x=>x.key===S.key),n=ms[i+(+b.dataset.mo)];if(!n)return;
@@ -471,7 +499,8 @@ function demoApi(b){return new Promise((res,rej)=>setTimeout(()=>{
   const names=['Jarek','Nadiia','Solomiia','Vadym','Tamara','Kateryna'],ML=['styczeń','luty','marzec','kwiecień','maj','czerwiec','lipiec','sierpień','wrzesień','październik','listopad','grudzień'];
   const days=[];for(let d=1;d<=n;d++){const dt=new Date(y,m-1,d);const codes=names.map((x,i)=>{const s=(d+i*3+m)%9;if(i===2&&d>=10&&d<=14)return 'UW';if(i===4&&d===5)return 'L4';if(i===0&&d===21)return 'UZ';if(s<3)return 'I';if(s<5)return 'II';if(s===5&&i===1)return 'I 100%';return 'W';});
    days.push({date:key+'-'+pad(d),dow:DOW[dt.getDay()],codes:codes,obsI:String(codes.filter(c=>/^I( |$)/.test(c)).length),obsII:String(codes.filter(c=>/^II/.test(c)).length)});}
-  res({ok:true,me:'Jarek',data:{key:key,label:ML[m-1]+' '+y,nominal:168,shiftHours:10,hash:'demo'+key,people:names.map(x=>({name:x})),days:days,months:ks.map(k=>{const[a,c]=k.split('-');return {key:k,label:ML[+c-1]+' '+a};}),updatedAt:new Date().toISOString()}});return;}
+  const bd=[['Vadym',0],['Kateryna',9],['Tamara',40],['Nadiia',120],['Solomiia',200],['Jarek',300]].map(x=>{const d=new Date();d.setDate(d.getDate()+x[1]);return {name:x[0],date:pad(d.getMonth()+1)+'-'+pad(d.getDate())};});
+  res({ok:true,me:'Jarek',birthdays:bd,data:{key:key,label:ML[m-1]+' '+y,nominal:168,shiftHours:10,hash:'demo'+key,people:names.map(x=>({name:x})),days:days,months:ks.map(k=>{const[a,c]=k.split('-');return {key:k,label:ML[+c-1]+' '+a};}),updatedAt:new Date().toISOString()}});return;}
  rej(new Error('demo'));},350));}
 
 if(S.token)start();else drawLogin();
