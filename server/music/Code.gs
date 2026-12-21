@@ -13,7 +13,7 @@
  * Po wklejeniu kodu: uruchom setup() raz, potem Wdróż → Nowe wdrożenie → Aplikacja internetowa
  * (Wykonaj jako: Ja, Dostęp: Każdy).
  */
-var MUSIC_VERSION = '1.0.0';
+var MUSIC_VERSION = '1.1.0';
 var MAX_BYTES = 20 * 1024 * 1024;      // limit pobierania plików przez boty Telegrama
 var USER_QUOTA_MB = 1500;               // na osobę
 var DEFAULTS = {
@@ -118,7 +118,7 @@ function handle_(b, me, uid) {
     var db = loadDb_(uid), links = linkedTg_(uid);
     return {ok: true, me: me, tracks: db.order.map(function (id) { return db.tracks[id]; }).filter(Boolean).map(publicTrack_),
       fav: db.fav, playlists: db.playlists, history: db.history.slice(0, 50), usedMb: Math.round(usedMb_(db)), quotaMb: USER_QUOTA_MB,
-      telegram: links, bot: P_().getProperty('BOT_USERNAME') || ''};
+      telegram: links, bot: P_().getProperty('BOT_USERNAME') || '', yt: !!P_().getProperty('YT_KEY')};
   }
   if (a === 'audio' || a === 'cover') {
     var t = loadDb_(uid).tracks[b.id];
@@ -167,6 +167,8 @@ function handle_(b, me, uid) {
     return {ok: true, code: code, bot: P_().getProperty('BOT_USERNAME') || ''};
   }
   if (a === 'unlink') { unlinkTg_(uid); return {ok: true}; }
+  if (a === 'yt') return {ok: true, data: ytFind_(b)};
+  if (a === 'search' || a === 'artist' || a === 'album' || a === 'chart' || a === 'radio') return {ok: true, data: deezer_(a, b)};
   throw new Error('Nieznana akcja.');
 }
 
@@ -261,4 +263,77 @@ function onButton_(q) {
   else if (parts[0] === 'del') { handle_({action: 'del', id: parts[1]}, who.me, who.uid); msg = 'Usunięto z biblioteki';
     try { tg_('editMessageText', {chat_id: q.message.chat.id, message_id: q.message.message_id, text: '↩️ Cofnięto — utworu nie ma w bibliotece.'}); } catch (e) {} }
   tg_('answerCallbackQuery', {callback_query_id: q.id, text: msg});
+}
+
+/* ---------- katalog: Deezer API (bez klucza; tylko metadane i oficjalne 30-sekundowe fragmenty) ----------
+   Adresy fragmentów wygasają — nie zapisujemy ich na stałe, cache najwyżej 20 minut. */
+var DZ = 'https://api.deezer.com';
+function dzTrack_(t) {
+  if (!t || !t.id) return null;
+  var al = t.album || {}, ar = t.artist || {};
+  return {id: 'dz' + t.id, title: t.title || t.title_short || '', artist: ar.name || '', artistId: ar.id || 0, album: al.title || '', albumId: al.id || 0,
+    cover: al.cover_medium || al.cover || '', coverXl: al.cover_xl || al.cover_big || '', duration: t.duration || 0, preview: t.preview || '', link: t.link || '',
+    explicit: !!t.explicit_lyrics, version: versionOf_(t.title), rank: t.rank || 0};
+}
+function dzArtist_(a) { return a && a.id ? {id: a.id, name: a.name, pic: a.picture_medium || '', picXl: a.picture_xl || a.picture_big || '', fans: a.nb_fan || 0, albums: a.nb_album || 0, link: a.link || ''} : null; }
+function dzAlbum_(a) { return a && a.id ? {id: a.id, title: a.title, artist: (a.artist || {}).name || '', cover: a.cover_medium || '', coverXl: a.cover_xl || a.cover_big || '', year: String(a.release_date || '').slice(0, 4), type: a.record_type || '', link: a.link || ''} : null; }
+function dzGet_(paths) {
+  var c = CacheService.getScriptCache(), out = {}, need = [];
+  paths.forEach(function (p) { var h = c.get('dz:' + p); if (h) out[p] = JSON.parse(h); else need.push(p); });
+  if (need.length) {
+    var rs = UrlFetchApp.fetchAll(need.map(function (p) { return {url: DZ + p, muteHttpExceptions: true}; }));
+    rs.forEach(function (r, i) {
+      var j = {}; try { j = JSON.parse(r.getContentText()); } catch (e) {}
+      if (j.error) throw new Error('Katalog muzyki chwilowo nie odpowiada.');
+      out[need[i]] = j; var s = JSON.stringify(j); if (s.length < 90000) c.put('dz:' + need[i], s, 1200);
+    });
+  }
+  return out;
+}
+function list_(j, fn) { return ((j && j.data) || []).map(fn).filter(Boolean); }
+function deezer_(a, b) {
+  if (a === 'search') {
+    var q = String(b.q || '').trim().slice(0, 120); if (!q) return {tracks: [], artists: [], albums: []};
+    var e = encodeURIComponent(q), t = b.type || 'all', paths = [];
+    if (t === 'all' || t === 'tracks') paths.push('/search?q=' + e + '&limit=' + (t === 'all' ? 25 : 50));
+    if (t === 'all' || t === 'artists') paths.push('/search/artist?q=' + e + '&limit=' + (t === 'all' ? 8 : 30));
+    if (t === 'all' || t === 'albums') paths.push('/search/album?q=' + e + '&limit=' + (t === 'all' ? 8 : 30));
+    var r = dzGet_(paths), o = {tracks: [], artists: [], albums: []};
+    paths.forEach(function (p) {
+      if (/^\/search\?/.test(p)) o.tracks = list_(r[p], dzTrack_);
+      else if (/artist/.test(p)) o.artists = list_(r[p], dzArtist_);
+      else o.albums = list_(r[p], dzAlbum_);
+    });
+    return o;
+  }
+  if (a === 'chart') { var c = dzGet_(['/chart/0'])['/chart/0'] || {};
+    return {tracks: list_(c.tracks, dzTrack_), artists: list_(c.artists, dzArtist_), albums: list_(c.albums, dzAlbum_)}; }
+  var id = Number(b.id); if (!id) throw new Error('Brak identyfikatora.');
+  if (a === 'artist') {
+    var ps = ['/artist/' + id, '/artist/' + id + '/top?limit=10', '/artist/' + id + '/albums?limit=20', '/artist/' + id + '/related?limit=12'], ra = dzGet_(ps);
+    return {artist: dzArtist_(ra[ps[0]]), top: list_(ra[ps[1]], dzTrack_), albums: list_(ra[ps[2]], dzAlbum_), related: list_(ra[ps[3]], dzArtist_)};
+  }
+  if (a === 'album') {
+    var al = dzGet_(['/album/' + id])['/album/' + id] || {}, base = dzAlbum_(al);
+    return {album: base, tracks: list_(al.tracks, function (t) { t.album = t.album || al; return dzTrack_(t); })};
+  }
+  if (a === 'radio') return {tracks: list_(dzGet_(['/artist/' + id + '/radio?limit=30'])['/artist/' + id + '/radio?limit=30'], dzTrack_)};
+}
+
+/* ---------- całe utwory: dopasowanie utworu z katalogu do wideo YouTube (YouTube Data API v3) ----------
+   Odtwarzanie wyłącznie oficjalnym odtwarzaczem YouTube w aplikacji (IFrame Player API).
+   Limit Google: ok. 100 wyszukiwań dziennie na projekt — dlatego każde dopasowanie zapamiętujemy na stałe. */
+function ytFind_(b) {
+  var key = P_().getProperty('YT_KEY'); if (!key) throw new Error('Całe utwory z YouTube nie są jeszcze włączone.');
+  var id = String(b.id || '').replace(/[^0-9]/g, ''), memo = id ? P_().getProperty('ytid:' + id) : '';
+  if (memo) return {videoId: memo};
+  var q = String(b.q || '').slice(0, 150); if (!q) throw new Error('Brak tytułu.');
+  var u = 'https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&videoCategoryId=10&maxResults=6&q=' + encodeURIComponent(q) + '&key=' + key;
+  var r = UrlFetchApp.fetch(u, {muteHttpExceptions: true}), j = JSON.parse(r.getContentText());
+  if (j.error) throw new Error(/quota/i.test(j.error.message || '') ? 'Dzienny limit wyszukiwań YouTube wyczerpany — spróbuj jutro.' : 'YouTube: ' + (j.error.message || 'błąd'));
+  var items = j.items || []; if (!items.length) throw new Error('Nie znaleziono tego utworu na YouTube.');
+  // najpierw oficjalne „Topic” (audio od wytwórni), potem pozostałe
+  var pick = items.filter(function (x) { return / - Topic$/.test(x.snippet.channelTitle); })[0] || items[0];
+  var vid = pick.id.videoId; if (id) P_().setProperty('ytid:' + id, vid);
+  return {videoId: vid};
 }
