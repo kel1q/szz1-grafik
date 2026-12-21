@@ -5,14 +5,16 @@
    Zadania i notatki są tylko na telefonie (localStorage), osobno dla każdego loginu. */
 const CFG=window.SZZ1_CONFIG||{};
 const DEMO=!CFG.API_URL||/[?&]demo\b/.test(location.search);
-const VERSION='4.3.0';
+const VERSION='5.0.0';
 const $=id=>document.getElementById(id);
 const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store={get(k,d){try{const v=localStorage.getItem('szz1.'+k);return v==null?d:JSON.parse(v);}catch(e){return d;}},
  set(k,v){try{localStorage.setItem('szz1.'+k,JSON.stringify(v));return true;}catch(e){return false;}},
  del(k){try{localStorage.removeItem('szz1.'+k);}catch(e){}}};
 // v3: zdjęcia i gra usunięte — sprzątamy stare dane z telefonu
-['avatar','game'].forEach(store.del);// „game” z v2 = dziś „beta” (rola Beta Tester z Operation Hub)
+['avatar','game','beta','admin'].forEach(store.del);
+// muzyka usunięta (v5) — sprzątamy jej dane z telefonu
+try{Object.keys(localStorage).filter(k=>k.startsWith('szz1m.')).forEach(k=>localStorage.removeItem(k));if(window.caches)caches.delete('szz1-music-v1').catch(()=>{});}catch(e){}
 // v3.1 (RODO): stary zapis grafiku miał powody nieobecności i nadgodziny wszystkich osób — kasujemy go raz
 if(!store.get('rodo1',false)){store.del('months');store.set('rodo1',true);}
 /* RODO: o innych osobach telefon wie tylko, czy mają dniówkę albo nockę.
@@ -58,7 +60,7 @@ const pl=(n,a,b,c)=>n+' '+(n===1?a:(n%10>=2&&n%10<=4&&(n%100<10||n%100>=20))?b:c
 const cap=s=>String(s).replace(/^./,x=>x.toUpperCase());
 
 /* ---------- stan ---------- */
-const S={avatar:store.get('myAvatar',''),avatars:store.get('avatars',{}),admin:store.get('admin',false),token:store.get('token',''),login:store.get('login',''),me:store.get('me',''),beta:store.get('beta',false),
+const S={avatar:store.get('myAvatar',''),avatars:store.get('avatars',{}),token:store.get('token',''),login:store.get('login',''),me:store.get('me',''),
  months:store.get('months',{}),key:'',tab:'dzis',busy:false,offline:false,syncedAt:store.get('syncedAt',''),
  gview:store.get('gview','me'),bdays:store.get('bdays',[]),whoDay:'tod',week:0,pfilter:store.get('pfilter','all'),qaDate:''};
 const myName=()=>S.me||store.get('localMe','');
@@ -95,7 +97,6 @@ const ICON={
  off:'<path d="M3 3l18 18M8.5 15.5a5 5 0 0 1 7 0M5 12a10 10 0 0 1 4-2.4M14.5 9.4A10 10 0 0 1 19 12M12 19h.01"/>',
  move:'<path d="M4 12h12M12 6l6 6-6 6"/><path d="M20 5v14"/>',
  cake:'<path d="M4 20.5h16"/><path d="M5.5 20.5v-7a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v7"/><path d="M5.5 15.5c1.2 1 2.4 1 3.2 0s2-1 2.8 0 2 1 2.8 0 2-1 3.2 0"/><path d="M12 11.5V8"/><path d="M12 3.5c1 1.2 1.3 2.4 0 3.5-1.3-1.1-1-2.3 0-3.5z"/>',
- music:'<path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
  alert:'<path d="M12 4 2.8 19.5h18.4z"/><path d="M12 10v4M12 17h.01"/>'};
 const ic=(k,c)=>'<svg class="ic'+(c?' '+c:'')+'" viewBox="0 0 24 24" aria-hidden="true">'+ICON[k]+'</svg>';
 const pill=c=>'<span class="pill k-'+c.k+'">'+esc(c.label)+'</span>';
@@ -115,11 +116,11 @@ function drawLogin(msg){
  $('lf').onsubmit=e=>{e.preventDefault();const login=$('lLogin').value.trim().toLowerCase(),pw=$('lPw').value;if(!login||!pw)return;
   const b=$('lBtn');b.disabled=true;b.innerHTML='<span class="spin"></span>Loguję…';$('lErr').textContent='';
   api({action:'login',login:login,password:pw}).then(r=>{if(r.login!==S.login)store.del('localMe');
-   S.token=r.token;S.login=r.login;S.me=r.grafikName||'';S.beta=r.game===true;store.set('beta',S.beta);store.set('token',S.token);store.set('login',S.login);store.set('me',S.me);
+   S.token=r.token;S.login=r.login;S.me=r.grafikName||'';store.set('token',S.token);store.set('login',S.login);store.set('me',S.me);
    buzz(10);start();})
    .catch(err=>{if(!$('lBtn'))return;b.disabled=false;b.textContent='Zaloguj się';$('lErr').textContent=netErr(err)?'Brak internetu albo serwer nie odpowiada.':err.message;});};
 }
-function logout(expired){closeSheet();if(MUS())MUS().reset();['token','me','months','syncedAt','bdays','beta','myAvatar','avatars','admin'].forEach(store.del);Object.assign(S,{avatar:'',avatars:{},admin:false,token:'',me:'',months:{},syncedAt:'',bdays:[],beta:false});drawLogin(expired?'Sesja wygasła — zaloguj się ponownie.':'');}
+function logout(expired){closeSheet();['token','me','months','syncedAt','bdays','myAvatar','avatars'].forEach(store.del);Object.assign(S,{avatar:'',avatars:{},token:'',me:'',months:{},syncedAt:'',bdays:[],beta:false});drawLogin(expired?'Sesja wygasła — zaloguj się ponownie.':'');}
 // tylko własne zdjęcie z huba; adres musi być https albo data:image (nie wstawiamy nic innego do CSS)
 const safeImg=u=>{u=String(u||'');return /^(https:\/\/|data:image\/)[^"'()\s<>]+$/.test(u)?u:'';};
 const buzz=n=>{try{if(navigator.vibrate)navigator.vibrate(n);}catch(e){}};
@@ -130,7 +131,7 @@ function load(key,quiet){
  if(!quiet){S.busy=true;spinRefresh(true);}
  return api({action:'schedule',token:S.token,month:key||'',hash:known&&known.hash||''}).then(r=>{
   const d=r.data||{};let data;
-  S.me=r.me||S.me;if(r.avatars&&typeof r.avatars==='object'){const o={};Object.keys(r.avatars).forEach(k=>{const u=safeImg(r.avatars[k]);if(u)o[k]=u;});S.avatars=o;store.set('avatars',o);}if(r.avatar!==undefined){const a=safeImg(r.avatar);if(a!==S.avatar){S.avatar=a;store.set('myAvatar',a);}}if(typeof r.game==='boolean'&&r.game!==S.beta){S.beta=r.game;store.set('beta',S.beta);drawTabs();if(!acc()&&S.tab==='muzyka'){S.tab='dzis';if(MUS())MUS().reset();}}checkAdmin();
+  S.me=r.me||S.me;if(r.avatars&&typeof r.avatars==='object'){const o={};Object.keys(r.avatars).forEach(k=>{const u=safeImg(r.avatars[k]);if(u)o[k]=u;});S.avatars=o;store.set('avatars',o);}if(r.avatar!==undefined){const a=safeImg(r.avatar);if(a!==S.avatar){S.avatar=a;store.set('myAvatar',a);}}
   if(d.same&&S.months[d.key])data=S.months[d.key];else{data=privatize(d,S.me);S.months[d.key]=data;}
   S.key=data.key;if(Array.isArray(r.birthdays)){S.bdays=r.birthdays;store.set('bdays',S.bdays);}
   S.offline=false;S.syncedAt=new Date().toISOString();
@@ -192,18 +193,9 @@ function bindNote(n,iso){let tm=0;const key=nKey(),put=()=>{clearTimeout(tm);if(
  n.oninput=()=>{clearTimeout(tm);tm=setTimeout(put,400);};n.onblur=put;return put;}
 
 /* ---------- powłoka ---------- */
-const TABS_ALL=[['dzis','Dziś','home'],['plan','Planer','plan'],['grafik','Grafik','cal'],['muzyka','Muzyka','music'],['liczby','Liczby','chart']];
-// Muzyka tylko dla roli Beta Tester (Operation Hub); serwer muzyki sprawdza to samo niezależnie
-// dostęp do funkcji beta: rola Beta Tester w hubie albo administrator (lista ADMINS na serwerze muzyki)
-const acc=()=>S.beta||S.admin;
-let adminAsked=0;
-function checkAdmin(){const url=(window.SZZ1_CONFIG||{}).MUSIC_API_URL;if(DEMO||!S.token||!url||Date.now()-adminAsked<6e5)return;adminAsked=Date.now();
- fetch(url,{method:'POST',body:JSON.stringify({action:'me',token:S.token}),redirect:'follow',cache:'no-store'}).then(r=>r.json()).then(j=>{if(!j||!j.ok)return;const a=j.admin===true;if(a!==S.admin){S.admin=a;store.set('admin',a);drawTabs();if(acc()&&MUS())MUS().boot&&MUS().boot();if(!acc()&&S.tab==='muzyka'){S.tab='dzis';render();}}}).catch(()=>{});}
-const tabsNow=()=>TABS_ALL.filter(t=>t[0]!=='muzyka'||acc());
-const routes=()=>['dzis','plan','grafik','liczby','konto'].concat(acc()?['muzyka']:[]);
-/* most dla modułu Muzyka (music.js) */
-window.SZZ1={demo:DEMO,beta:()=>acc(),admin:()=>S.admin,tab:()=>S.tab,token:()=>S.token,esc:esc,toast:(m,a)=>toast(m,a),buzz:n=>buzz(n),rerender:(tab,fresh)=>{if(S.tab!==tab)return;if(fresh)lastTab='';render();}};
-const MUS=()=>window.SZZ1M;
+const TABS_ALL=[['dzis','Dziś','home'],['plan','Planer','plan'],['grafik','Grafik','cal'],['liczby','Liczby','chart']];
+const tabsNow=()=>TABS_ALL;
+const routes=()=>['dzis','plan','grafik','liczby','konto'];
 let started=false,lastTab='';
 function start(){
  setTheme();lastTab='';
@@ -211,10 +203,10 @@ function start(){
   '<button class="ibtn" id="tRef" aria-label="Odśwież">'+ic('ref')+'</button><button class="me-btn" id="tMe" aria-label="Konto"></button></div></header>'+
   '<main id="main"></main><nav class="tabs" id="tabsNav" aria-label="Menu"></nav>';
  drawTabs();
- $('tRef').onclick=()=>{if(S.tab==='muzyka'&&MUS())MUS().refresh();else load(S.key);};$('tMe').onclick=()=>go('konto');
+ $('tRef').onclick=()=>load(S.key);$('tMe').onclick=()=>go('konto');
  const h=location.hash.slice(1);S.tab=routes().includes(h)?h:'dzis';history.replaceState(null,'','#'+S.tab);
  const k=keyOf(todayIso());S.key=S.months[k]?k:(Object.keys(S.months).sort().pop()||'');
- render();load(k);if(MUS())MUS().boot();
+ render();load(k);
  if(!started){started=true;let day=todayIso();setInterval(()=>{if(S.token&&day!==todayIso()){day=todayIso();render();}},60000);}
 }
 function drawTabs(){const n=$('tabsNav');if(!n)return;const T=tabsNow();n.innerHTML='<div class="tabs-in">'+T.map(t=>'<button class="tab" data-tab="'+t[0]+'">'+ic(t[2])+'<span>'+t[1]+'</span></button>').join('')+'</div>';n.classList.toggle('five',T.length>4);
@@ -229,16 +221,16 @@ function render(){
  const m=$('main');if(!m)return;
  markTab();
  const me=myName(),mb=$('tMe');mb.textContent=S.avatar?'':ini(me||S.login);mb.style.setProperty('--h',hue(me||S.login));mb.style.backgroundImage=S.avatar?'url("'+S.avatar+'")':'';mb.classList.toggle('photo',!!S.avatar);
- $('tTitle').textContent=({dzis:'Dziś',plan:'Planer',grafik:'Grafik',muzyka:'Muzyka',liczby:'Liczby',konto:'Konto'})[S.tab]||'';
+ $('tTitle').textContent=({dzis:'Dziś',plan:'Planer',grafik:'Grafik',liczby:'Liczby',konto:'Konto'})[S.tab]||'';
  const rb=$('tRef');rb.classList.toggle('off',!!S.offline);rb.title=S.offline?'Offline · dane z '+timeOf(S.syncedAt):(S.syncedAt?'Zaktualizowano '+timeOf(S.syncedAt):'');
  // odświeżenie w tle nie może skasować tekstu, który ktoś właśnie wpisuje
  const same=lastTab===S.tab,keep={};let foc='';
  if(same){m.querySelectorAll('input[id],textarea[id]').forEach(e=>{if(e.type!=='checkbox'&&e.type!=='date')keep[e.id]=e.value;});if(document.activeElement&&m.contains(document.activeElement))foc=document.activeElement.id;}
- if(S.tab==='muzyka'&&!acc())S.tab='dzis';if(location.hash.slice(1)!==S.tab)history.replaceState(null,'','#'+S.tab);
- const v=(S.tab==='muzyka'&&MUS()?MUS().view:({dzis:vToday,plan:vPlan,grafik:vGrafik,liczby:vStats,konto:vAccount}[S.tab]||vToday))();
+ if(!routes().includes(S.tab))S.tab='dzis';if(location.hash.slice(1)!==S.tab)history.replaceState(null,'','#'+S.tab);
+ const v=({dzis:vToday,plan:vPlan,grafik:vGrafik,liczby:vStats,konto:vAccount}[S.tab]||vToday)();
  m.innerHTML='<div class="page'+(same?'':' enter')+'">'+(v.head?'<div class="ph">'+v.head+'</div>':'')+(S.offline?'<div class="offline">'+ic('off')+'<span>Brak internetu. Grafik zapisany o '+esc(timeOf(S.syncedAt))+'.</span></div>':'')+v.body+'</div>';
  Object.keys(keep).forEach(id=>{const e=$(id);if(e&&keep[id])e.value=keep[id];});
- bind(!same);if(S.tab==='muzyka'&&MUS()){MUS().bind(m);if(!same)MUS().enter();}if(foc&&$(foc))$(foc).focus({preventScroll:true});
+ bind(!same);if(foc&&$(foc))$(foc).focus({preventScroll:true});
  lastTab=S.tab;
 }
 const skel='<div class="skel big"></div><div class="skel"></div><div class="skel"></div>';
@@ -498,14 +490,14 @@ if('serviceWorker' in navigator&&location.protocol!=='file:'){
 
 /* ---------- dane demo (gdy config.js nie ma API_URL albo adres ma ?demo) ---------- */
 function demoApi(b){return new Promise((res,rej)=>setTimeout(()=>{
- if(b.action==='login'){res({ok:true,token:'demo',login:b.login,grafikName:'Jarek',game:true});return;}
+ if(b.action==='login'){res({ok:true,token:'demo',login:b.login,grafikName:'Jarek'});return;}
  if(b.action==='schedule'){const now=new Date(),ks=[-1,0,1].map(o=>{const d=new Date(now.getFullYear(),now.getMonth()+o,1);return d.getFullYear()+'-'+pad(d.getMonth()+1);});
   const key=ks.includes(b.month)?b.month:ks[1],[y,m]=key.split('-').map(Number),n=new Date(y,m,0).getDate();
   const names=['Jarek','Nadiia','Solomiia','Vadym','Tamara','Kateryna'],ML=['styczeń','luty','marzec','kwiecień','maj','czerwiec','lipiec','sierpień','wrzesień','październik','listopad','grudzień'];
   const days=[];for(let d=1;d<=n;d++){const dt=new Date(y,m-1,d);const codes=names.map((x,i)=>{const s=(d+i*3+m)%9;if(i===2&&d>=10&&d<=14)return 'UW';if(i===4&&d===5)return 'L4';if(i===0&&d===21)return 'UZ';if(s<3)return 'I';if(s<5)return 'II';if(s===5&&i===1)return 'I 100%';return 'W';});
    days.push({date:key+'-'+pad(d),dow:DOW[dt.getDay()],codes:codes,obsI:String(codes.filter(c=>/^I( |$)/.test(c)).length),obsII:String(codes.filter(c=>/^II/.test(c)).length)});}
   const bd=[['Vadym',0],['Kateryna',9],['Tamara',40],['Nadiia',120],['Solomiia',200],['Jarek',300]].map(x=>{const d=new Date();d.setDate(d.getDate()+x[1]);return {name:x[0],date:pad(d.getMonth()+1)+'-'+pad(d.getDate())};});
-  res({ok:true,me:'Jarek',game:true,birthdays:bd,data:{key:key,label:ML[m-1]+' '+y,nominal:168,shiftHours:10,hash:'demo'+key,people:names.map(x=>({name:x})),days:days,months:ks.map(k=>{const[a,c]=k.split('-');return {key:k,label:ML[+c-1]+' '+a};}),updatedAt:new Date().toISOString()}});return;}
+  res({ok:true,me:'Jarek',birthdays:bd,data:{key:key,label:ML[m-1]+' '+y,nominal:168,shiftHours:10,hash:'demo'+key,people:names.map(x=>({name:x})),days:days,months:ks.map(k=>{const[a,c]=k.split('-');return {key:k,label:ML[+c-1]+' '+a};}),updatedAt:new Date().toISOString()}});return;}
  rej(new Error('demo'));},350));}
 
 if(S.token)start();else drawLogin();

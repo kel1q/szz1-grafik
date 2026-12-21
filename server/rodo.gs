@@ -6,7 +6,7 @@
  *  1. Odpowiedź „schedule”: każda osoba dostaje pełne kody TYLKO dla siebie (pole „me”).
  *     Inni widzą wyłącznie I albo II. Urlopy, L4, UZ, UO, nadgodziny („100%”) i inne wpisy innych osób są usuwane
  *     zanim cokolwiek wyjdzie z serwera. Gdy serwer nie wie, kim jest dana osoba — ukrywa wszystkim wszystko poza I/II.
- *  2. Zdjęcia z huba (avatar, avatars) i flaga „game” (rola Beta Tester) zostają; akcje starej gry są wyłączone.
+ *  2. Zdjęcia z huba (avatar, avatars) zostają; akcje starej gry są wyłączone.
  *  3. Dodaje „birthdays” (dzień i miesiąc) z Właściwości skryptu SZZ1_BIRTHDAYS — dane nie leżą w publicznym kodzie.
  * Jeśli cokolwiek pójdzie nie tak przy filtrowaniu, grafik NIE jest wysyłany (bezpieczniej: brak danych niż wyciek).
  */
