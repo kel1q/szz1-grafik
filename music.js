@@ -27,10 +27,11 @@ const isFav=id=>!!(M.lib&&M.lib.fav.includes(id));
 /* ---------- API ---------- */
 function api(body){
  if(DEMO())return demo(body);
+ if(!H().beta())return Promise.reject(new Error('Muzyka jest dostępna tylko dla roli Beta Tester.'));
  const url=CFG().MUSIC_API_URL;if(!url)return Promise.reject(new Error('Muzyka nie jest jeszcze skonfigurowana (brak MUSIC_API_URL).'));
  return fetch(url,{method:'POST',body:JSON.stringify(Object.assign({token:H().token()},body)),redirect:'follow',cache:'no-store'})
   .then(r=>{if(!r.ok)throw new Error('Serwer muzyki odpowiedział '+r.status+'.');return r.json();})
-  .then(j=>{if(!j||!j.ok)throw new Error((j&&j.error||'Błąd serwera muzyki.').replace(/^AUTH:\s*/,''));return j;});}
+  .then(j=>{if(!j||!j.ok)throw new Error((j&&j.error||'Błąd serwera muzyki.').replace(/^(AUTH|BETA):\s*/,''));return j;});}
 function load(quiet){
  if(M.loading)return;M.loading=true;if(!quiet)M.err='';
  return api({action:'lib'}).then(r=>{if(r.telegram)M.link=null;M.lib=r;M.err='';store.set('lib',{tracks:r.tracks,fav:r.fav,playlists:r.playlists,history:r.history,bot:r.bot,telegram:r.telegram,usedMb:r.usedMb,quotaMb:r.quotaMb});})
@@ -48,6 +49,20 @@ async function fileUrl(kind,id){
  const r=await api({action:kind,id:id}),blob=r.blob||b64(r.data,r.mime);
  try{const c=await caches.open(CN);await c.put(req,new Response(blob,{headers:{'Content-Type':blob.type}}));}catch(e){}
  map[id]=URL.createObjectURL(blob);return map[id];}
+/* strumień: najpierw kopia z telefonu, potem link z Dysku (gra od razu, bez czekania na cały plik); kopię offline robimy w tle */
+const surl={};
+async function streamUrl(id){
+ if(urls[id])return urls[id];
+ try{const c=await caches.open(CN),hit=await c.match(new Request('/__music/audio/'+id));if(hit){urls[id]=URL.createObjectURL(await hit.blob());return urls[id];}}catch(e){}
+ if(DEMO()||isExt(id))return fileUrl('audio',id);
+ if(!surl[id]){const r=await api({action:'audio',id:id,stream:1});surl[id]=r.url;}
+ if(navigator.onLine!==false)setTimeout(()=>keepOffline(id),4000);
+ return surl[id];}
+let offBusy=0;const offQ=[];
+function keepOffline(id){if(urls[id]||offQ.includes(id))return;offQ.push(id);pumpOff();}
+function pumpOff(){if(offBusy||!offQ.length)return;const id=offQ.shift();offBusy=1;
+ caches.open(CN).then(c=>c.match(new Request('/__music/audio/'+id)).then(h=>h?null:fileUrl('audio',id))).catch(()=>{}).finally(()=>{offBusy=0;setTimeout(pumpOff,800);});}
+function prefetchNext(){const nx=P.ids[P.order[P.i+1]];if(nx&&!isExt(nx))keepOffline(nx);}
 let coverQ=[],coverBusy=0;
 function wantCover(id){if(covers[id]||coverQ.includes(id))return;coverQ.push(id);pump();}
 function pump(){while(coverBusy<3&&coverQ.length){const id=coverQ.shift();coverBusy++;fileUrl('cover',id).then(u=>{document.querySelectorAll('[data-cv="'+id+'"]').forEach(e=>{e.style.backgroundImage='url('+u+')';e.classList.add('has');});}).catch(()=>{}).finally(()=>{coverBusy--;pump();});}}
@@ -64,7 +79,7 @@ async function playCur(){
  P.loadingId=id;mini();full();
  if(useYT(t)){try{await playYT(t);}catch(e){P.loadingId='';t.pv=1;H().toast((e.message||'YouTube niedostępny')+' — gram fragment 30 s.');if(curId()===id)playCur();return;}media(t);return;}
  if(P.engine==='yt'&&yt){try{yt.pauseVideo();}catch(e){}}P.engine='audio';placeYT();
- try{const u=await fileUrl('audio',id);if(curId()!==id)return;audio.src=u;await audio.play();}
+ try{const u=await streamUrl(id);if(curId()!==id)return;audio.src=u;try{await audio.play();}catch(e){if(/NotAllowed/.test(e.name))throw e;const b=await fileUrl('audio',id);if(curId()!==id)return;audio.src=b;await audio.play();}prefetchNext();}
  catch(e){if(curId()===id){H().toast(/NotAllowed/.test(e.name)?'Dotknij ▶, żeby zagrać.':'Nie udało się zagrać: '+(e.message||e));}}
  finally{if(P.loadingId===id)P.loadingId='';mini();full();media(t);}
  clearTimeout(playedTm);playedTm=setTimeout(()=>{if(!isExt(id)&&curId()===id&&!audio.paused){api({action:'played',id:id}).catch(()=>{});}},30000);}
@@ -353,9 +368,9 @@ function refresh(){if(M.loading)return;const b=document.getElementById('tRef');i
 // nowe utwory z bota pojawiają się same: odświeżanie co 20 s, gdy zakładka Muzyka jest otwarta, i po powrocie do aplikacji
 setInterval(()=>{if(document.visibilityState==='visible'&&H()&&H().token()&&H().tab()==='muzyka'&&M.mode==='lib'&&!document.getElementById('fp'))load(true);},20000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&H()&&H().token()&&H().tab()==='muzyka')load(true);});
-function reset(){audio.pause();audio.removeAttribute('src');P.ids=[];P.i=-1;M.lib=null;M.link=null;Object.keys(urls).forEach(k=>{URL.revokeObjectURL(urls[k]);delete urls[k];});mini();closeFull(false);
+function reset(){Object.keys(surl).forEach(k=>delete surl[k]);audio.pause();audio.removeAttribute('src');P.ids=[];P.i=-1;M.lib=null;M.link=null;Object.keys(urls).forEach(k=>{URL.revokeObjectURL(urls[k]);delete urls[k];});mini();closeFull(false);
  try{localStorage.removeItem('szz1m.lib');localStorage.removeItem('szz1m.q');}catch(e){}caches.delete(CN).catch(()=>{});}
-function boot(){const c=store.get('lib',null);if(c&&!M.lib){M.lib=c;restore();}}
+function boot(){if(!H().beta())return;const c=store.get('lib',null);if(c&&!M.lib){M.lib=c;restore();}}
 
 /* ---------- demo: przykładowa biblioteka i dźwięk generowany w przeglądarce ---------- */
 const DEMO_T=[['Nocna zmiana','Desk Team','original',214],['Kawa o 6:00','Lo-Fi SZZ1','original',188],['Poniedziałek (Slowed + Reverb)','Desk Team','slowed',241],['Bez nadgodzin (Remix)','DJ Grafik','remix',176],['Wolny weekend','Lo-Fi SZZ1','original',203],['Dniówka (Live)','Desk Team','live',259],['Ostatni tydzień (Sped Up)','DJ Grafik','sped up',142]];
@@ -389,5 +404,5 @@ function tone(n){const sr=22050,sec=12,len=sr*sec,buf=new ArrayBuffer(44+len*2),
 
 window.SZZ1M={view,bind,enter,reset,boot,mini,refresh};
 // app.js startuje przed tym plikiem — dociągamy stan, jeśli ktoś jest już zalogowany
-if(window.SZZ1&&window.SZZ1.token()){boot();window.SZZ1.rerender('muzyka',true);}
+if(window.SZZ1&&window.SZZ1.token()&&window.SZZ1.beta()){boot();window.SZZ1.rerender('muzyka',true);}
 })();

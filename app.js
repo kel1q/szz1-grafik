@@ -5,14 +5,14 @@
    Zadania i notatki są tylko na telefonie (localStorage), osobno dla każdego loginu. */
 const CFG=window.SZZ1_CONFIG||{};
 const DEMO=!CFG.API_URL||/[?&]demo\b/.test(location.search);
-const VERSION='3.3.0';
+const VERSION='3.4.0';
 const $=id=>document.getElementById(id);
 const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store={get(k,d){try{const v=localStorage.getItem('szz1.'+k);return v==null?d:JSON.parse(v);}catch(e){return d;}},
  set(k,v){try{localStorage.setItem('szz1.'+k,JSON.stringify(v));return true;}catch(e){return false;}},
  del(k){try{localStorage.removeItem('szz1.'+k);}catch(e){}}};
 // v3: zdjęcia i gra usunięte — sprzątamy stare dane z telefonu
-['avatar','avatars','game'].forEach(store.del);
+['avatar','avatars','game'].forEach(store.del);// „game” z v2 = dziś „beta” (rola Beta Tester z Operation Hub)
 // v3.1 (RODO): stary zapis grafiku miał powody nieobecności i nadgodziny wszystkich osób — kasujemy go raz
 if(!store.get('rodo1',false)){store.del('months');store.set('rodo1',true);}
 /* RODO: o innych osobach telefon wie tylko, czy mają dniówkę albo nockę.
@@ -57,7 +57,7 @@ const pl=(n,a,b,c)=>n+' '+(n===1?a:(n%10>=2&&n%10<=4&&(n%100<10||n%100>=20))?b:c
 const cap=s=>String(s).replace(/^./,x=>x.toUpperCase());
 
 /* ---------- stan ---------- */
-const S={token:store.get('token',''),login:store.get('login',''),me:store.get('me',''),
+const S={token:store.get('token',''),login:store.get('login',''),me:store.get('me',''),beta:store.get('beta',false),
  months:store.get('months',{}),key:'',tab:'dzis',busy:false,offline:false,syncedAt:store.get('syncedAt',''),
  gview:store.get('gview','me'),bdays:store.get('bdays',[]),whoDay:'tod',week:0,pfilter:store.get('pfilter','all'),qaDate:''};
 const myName=()=>S.me||store.get('localMe','');
@@ -113,11 +113,11 @@ function drawLogin(msg){
  $('lf').onsubmit=e=>{e.preventDefault();const login=$('lLogin').value.trim().toLowerCase(),pw=$('lPw').value;if(!login||!pw)return;
   const b=$('lBtn');b.disabled=true;b.innerHTML='<span class="spin"></span>Loguję…';$('lErr').textContent='';
   api({action:'login',login:login,password:pw}).then(r=>{if(r.login!==S.login)store.del('localMe');
-   S.token=r.token;S.login=r.login;S.me=r.grafikName||'';store.set('token',S.token);store.set('login',S.login);store.set('me',S.me);
+   S.token=r.token;S.login=r.login;S.me=r.grafikName||'';S.beta=r.game===true;store.set('beta',S.beta);store.set('token',S.token);store.set('login',S.login);store.set('me',S.me);
    buzz(10);start();})
    .catch(err=>{if(!$('lBtn'))return;b.disabled=false;b.textContent='Zaloguj się';$('lErr').textContent=netErr(err)?'Brak internetu albo serwer nie odpowiada.':err.message;});};
 }
-function logout(expired){closeSheet();if(MUS())MUS().reset();['token','me','months','syncedAt','bdays'].forEach(store.del);Object.assign(S,{token:'',me:'',months:{},syncedAt:'',bdays:[]});drawLogin(expired?'Sesja wygasła — zaloguj się ponownie.':'');}
+function logout(expired){closeSheet();if(MUS())MUS().reset();['token','me','months','syncedAt','bdays','beta'].forEach(store.del);Object.assign(S,{token:'',me:'',months:{},syncedAt:'',bdays:[],beta:false});drawLogin(expired?'Sesja wygasła — zaloguj się ponownie.':'');}
 const buzz=n=>{try{if(navigator.vibrate)navigator.vibrate(n);}catch(e){}};
 
 /* ---------- dane ---------- */
@@ -126,7 +126,7 @@ function load(key,quiet){
  if(!quiet){S.busy=true;spinRefresh(true);}
  return api({action:'schedule',token:S.token,month:key||'',hash:known&&known.hash||''}).then(r=>{
   const d=r.data||{};let data;
-  S.me=r.me||S.me;
+  S.me=r.me||S.me;if(typeof r.game==='boolean'&&r.game!==S.beta){S.beta=r.game;store.set('beta',S.beta);drawTabs();if(!S.beta&&S.tab==='muzyka'){S.tab='dzis';if(MUS())MUS().reset();}}
   if(d.same&&S.months[d.key])data=S.months[d.key];else{data=privatize(d,S.me);S.months[d.key]=data;}
   S.key=data.key;if(Array.isArray(r.birthdays)){S.bdays=r.birthdays;store.set('bdays',S.bdays);}
   S.offline=false;S.syncedAt=new Date().toISOString();
@@ -189,30 +189,33 @@ function bindNote(n,iso){let tm=0;const key=nKey(),put=()=>{clearTimeout(tm);if(
  n.oninput=()=>{clearTimeout(tm);tm=setTimeout(put,400);};n.onblur=put;return put;}
 
 /* ---------- powłoka ---------- */
-const TABS=[['dzis','Dziś','home'],['plan','Planer','plan'],['grafik','Grafik','cal'],['muzyka','Muzyka','music'],['liczby','Liczby','chart']];
-const ROUTES=['dzis','plan','grafik','muzyka','liczby','konto'];
+const TABS_ALL=[['dzis','Dziś','home'],['plan','Planer','plan'],['grafik','Grafik','cal'],['muzyka','Muzyka','music'],['liczby','Liczby','chart']];
+// Muzyka tylko dla roli Beta Tester (Operation Hub); serwer muzyki sprawdza to samo niezależnie
+const tabsNow=()=>TABS_ALL.filter(t=>t[0]!=='muzyka'||S.beta);
+const routes=()=>['dzis','plan','grafik','liczby','konto'].concat(S.beta?['muzyka']:[]);
 /* most dla modułu Muzyka (music.js) */
-window.SZZ1={demo:DEMO,tab:()=>S.tab,token:()=>S.token,esc:esc,toast:(m,a)=>toast(m,a),buzz:n=>buzz(n),rerender:(tab,fresh)=>{if(S.tab!==tab)return;if(fresh)lastTab='';render();}};
+window.SZZ1={demo:DEMO,beta:()=>S.beta,tab:()=>S.tab,token:()=>S.token,esc:esc,toast:(m,a)=>toast(m,a),buzz:n=>buzz(n),rerender:(tab,fresh)=>{if(S.tab!==tab)return;if(fresh)lastTab='';render();}};
 const MUS=()=>window.SZZ1M;
 let started=false,lastTab='';
 function start(){
  setTheme();lastTab='';
  $('app').innerHTML='<header class="top"><div class="top-in"><button class="brand" id="tHome" aria-label="Dziś">'+LOGO+'<span><b>SZZ1 Grafik</b><small id="tSub"></small></span></button>'+
   '<button class="ibtn" id="tRef" aria-label="Odśwież">'+ic('ref')+'</button><button class="me-btn" id="tMe" aria-label="Konto"></button></div></header>'+
-  '<main id="main"></main><nav class="tabs" id="tabsNav" aria-label="Menu"><div class="tabs-in">'+
-  TABS.map(t=>'<button class="tab" data-tab="'+t[0]+'">'+ic(t[2])+'<span>'+t[1]+'</span></button>').join('')+'</div></nav>';
- $('tabsNav').querySelectorAll('.tab').forEach(b=>b.onclick=()=>{buzz(5);go(b.dataset.tab);});
+  '<main id="main"></main><nav class="tabs" id="tabsNav" aria-label="Menu"></nav>';
+ drawTabs();
  $('tRef').onclick=()=>{if(S.tab==='muzyka'&&MUS())MUS().refresh();else load(S.key);};$('tHome').onclick=home;$('tMe').onclick=()=>go('konto');
- const h=location.hash.slice(1);S.tab=ROUTES.includes(h)?h:'dzis';history.replaceState(null,'','#'+S.tab);
+ const h=location.hash.slice(1);S.tab=routes().includes(h)?h:'dzis';history.replaceState(null,'','#'+S.tab);
  const k=keyOf(todayIso());S.key=S.months[k]?k:(Object.keys(S.months).sort().pop()||'');
  render();load(k);if(MUS())MUS().boot();
  if(!started){started=true;let day=todayIso();setInterval(()=>{if(S.token&&day!==todayIso()){day=todayIso();render();}},60000);}
 }
+function drawTabs(){const n=$('tabsNav');if(!n)return;const T=tabsNow();n.innerHTML='<div class="tabs-in">'+T.map(t=>'<button class="tab" data-tab="'+t[0]+'">'+ic(t[2])+'<span>'+t[1]+'</span></button>').join('')+'</div>';n.classList.toggle('five',T.length>4);
+ n.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{buzz(5);go(b.dataset.tab);});markTab();}
 function markTab(){document.querySelectorAll('.tab').forEach(b=>{const on=b.dataset.tab===S.tab;b.classList.toggle('on',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
  const m=$('tMe');if(m)m.classList.toggle('on',S.tab==='konto');}
 function home(){const k=keyOf(todayIso());closeSheet(false);S.tab='dzis';if(S.months[k])S.key=k;history.replaceState(null,'','#dzis');render();window.scrollTo(0,0);}
 function go(t){if(t==='dzis'&&S.tab!=='dzis'){home();return;}if(S.tab===t){window.scrollTo({top:0,behavior:'smooth'});return;}closeSheet(false);S.tab=t;if(t==='plan')S.week=0;history.replaceState(null,'','#'+t);window.scrollTo(0,0);render();}
-window.addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(S.token&&ROUTES.includes(h)&&h!==S.tab){S.tab=h;render();}});
+window.addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(S.token&&routes().includes(h)&&h!==S.tab){S.tab=h;render();}});
 function spinRefresh(on){const b=$('tRef');if(b)b.classList.toggle('spinning',!!on);}
 function render(){
  const m=$('main');if(!m)return;
@@ -222,6 +225,7 @@ function render(){
  // odświeżenie w tle nie może skasować tekstu, który ktoś właśnie wpisuje
  const same=lastTab===S.tab,keep={};let foc='';
  if(same){m.querySelectorAll('input[id],textarea[id]').forEach(e=>{if(e.type!=='checkbox'&&e.type!=='date')keep[e.id]=e.value;});if(document.activeElement&&m.contains(document.activeElement))foc=document.activeElement.id;}
+ if(S.tab==='muzyka'&&!S.beta)S.tab='dzis';
  const v=(S.tab==='muzyka'&&MUS()?MUS().view:({dzis:vToday,plan:vPlan,grafik:vGrafik,liczby:vStats,konto:vAccount}[S.tab]||vToday))();
  m.innerHTML='<div class="page'+(same?'':' enter')+'">'+(v.head?'<div class="ph">'+v.head+'</div>':'')+(S.offline?'<div class="offline">'+ic('off')+'<span>Brak internetu. Grafik zapisany o '+esc(timeOf(S.syncedAt))+'.</span></div>':'')+v.body+'</div>';
  Object.keys(keep).forEach(id=>{const e=$(id);if(e&&keep[id])e.value=keep[id];});
@@ -497,14 +501,14 @@ if('serviceWorker' in navigator&&location.protocol!=='file:'){
 
 /* ---------- dane demo (gdy config.js nie ma API_URL albo adres ma ?demo) ---------- */
 function demoApi(b){return new Promise((res,rej)=>setTimeout(()=>{
- if(b.action==='login'){res({ok:true,token:'demo',login:b.login,grafikName:'Jarek'});return;}
+ if(b.action==='login'){res({ok:true,token:'demo',login:b.login,grafikName:'Jarek',game:true});return;}
  if(b.action==='schedule'){const now=new Date(),ks=[-1,0,1].map(o=>{const d=new Date(now.getFullYear(),now.getMonth()+o,1);return d.getFullYear()+'-'+pad(d.getMonth()+1);});
   const key=ks.includes(b.month)?b.month:ks[1],[y,m]=key.split('-').map(Number),n=new Date(y,m,0).getDate();
   const names=['Jarek','Nadiia','Solomiia','Vadym','Tamara','Kateryna'],ML=['styczeń','luty','marzec','kwiecień','maj','czerwiec','lipiec','sierpień','wrzesień','październik','listopad','grudzień'];
   const days=[];for(let d=1;d<=n;d++){const dt=new Date(y,m-1,d);const codes=names.map((x,i)=>{const s=(d+i*3+m)%9;if(i===2&&d>=10&&d<=14)return 'UW';if(i===4&&d===5)return 'L4';if(i===0&&d===21)return 'UZ';if(s<3)return 'I';if(s<5)return 'II';if(s===5&&i===1)return 'I 100%';return 'W';});
    days.push({date:key+'-'+pad(d),dow:DOW[dt.getDay()],codes:codes,obsI:String(codes.filter(c=>/^I( |$)/.test(c)).length),obsII:String(codes.filter(c=>/^II/.test(c)).length)});}
   const bd=[['Vadym',0],['Kateryna',9],['Tamara',40],['Nadiia',120],['Solomiia',200],['Jarek',300]].map(x=>{const d=new Date();d.setDate(d.getDate()+x[1]);return {name:x[0],date:pad(d.getMonth()+1)+'-'+pad(d.getDate())};});
-  res({ok:true,me:'Jarek',birthdays:bd,data:{key:key,label:ML[m-1]+' '+y,nominal:168,shiftHours:10,hash:'demo'+key,people:names.map(x=>({name:x})),days:days,months:ks.map(k=>{const[a,c]=k.split('-');return {key:k,label:ML[+c-1]+' '+a};}),updatedAt:new Date().toISOString()}});return;}
+  res({ok:true,me:'Jarek',game:true,birthdays:bd,data:{key:key,label:ML[m-1]+' '+y,nominal:168,shiftHours:10,hash:'demo'+key,people:names.map(x=>({name:x})),days:days,months:ks.map(k=>{const[a,c]=k.split('-');return {key:k,label:ML[+c-1]+' '+a};}),updatedAt:new Date().toISOString()}});return;}
  rej(new Error('demo'));},350));}
 
 if(S.token)start();else drawLogin();

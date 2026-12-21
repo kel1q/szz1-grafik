@@ -13,7 +13,7 @@
  * Po wklejeniu kodu: uruchom setup() raz, potem Wdróż → Nowe wdrożenie → Aplikacja internetowa
  * (Wykonaj jako: Ja, Dostęp: Każdy).
  */
-var MUSIC_VERSION = '1.1.0';
+var MUSIC_VERSION = '1.2.0';
 var MAX_BYTES = 20 * 1024 * 1024;      // limit pobierania plików przez boty Telegrama
 var USER_QUOTA_MB = 1500;               // na osobę
 var DEFAULTS = {
@@ -81,13 +81,15 @@ function versionOf_(title) {
 function whoIs_(token) {
   if (!token) throw new Error('AUTH: brak tokenu');
   var c = CacheService.getScriptCache(), key = 'who:' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, token));
-  var hit = c.get(key); if (hit) return hit;
+  var hit = c.get(key); if (hit) { var h = JSON.parse(hit); if (!h.beta) throw new Error('BETA: Muzyka jest dostępna tylko dla roli Beta Tester w Operation Hub.'); return h.me; }
   var r = UrlFetchApp.fetch(prop_('GRAFIK_API'), {method: 'post', payload: JSON.stringify({action: 'schedule', token: token, month: '', hash: 'x'}),
     contentType: 'text/plain', muteHttpExceptions: true, followRedirects: true});
   var j = {}; try { j = JSON.parse(r.getContentText()); } catch (e) {}
   if (!j.ok) throw new Error('AUTH: sesja grafiku wygasła');
+  var beta = j.game === true;   // API grafiku zwraca „game: true” tylko dla roli Beta Tester w Operation Hub
+  c.put(key, JSON.stringify({me: j.me || '', beta: beta}), 600);
+  if (!beta) throw new Error('BETA: Muzyka jest dostępna tylko dla roli Beta Tester w Operation Hub.');
   if (!j.me) throw new Error('Ustaw w hubie „Ty w grafiku zespołu”, żeby używać muzyki.');
-  c.put(key, j.me, 1800);
   return j.me;
 }
 function rate_(uid, n) {
@@ -108,13 +110,14 @@ function doPost(e) {
     return out_(handle_(b, me, uid));
   } catch (err) {
     var m = String(err && err.message || err);
-    if (!/^AUTH:|Za dużo|Ustaw w hubie/.test(m)) console.error('music ' + b.action + ': ' + m);
+    if (!/^AUTH:|^BETA:|Za dużo|Ustaw w hubie/.test(m)) console.error('music ' + b.action + ': ' + m);
     return out_({ok: false, error: m});
   }
 }
 function handle_(b, me, uid) {
   var a = b.action;
   if (a === 'lib') {
+    try { pollTelegram(8000); } catch (e) {}   // nowe pliki od bota od razu, bez czekania na wyzwalacz
     var db = loadDb_(uid), links = linkedTg_(uid);
     return {ok: true, me: me, tracks: db.order.map(function (id) { return db.tracks[id]; }).filter(Boolean).map(publicTrack_),
       fav: db.fav, playlists: db.playlists, history: db.history.slice(0, 50), usedMb: Math.round(usedMb_(db)), quotaMb: USER_QUOTA_MB,
@@ -124,6 +127,10 @@ function handle_(b, me, uid) {
     var t = loadDb_(uid).tracks[b.id];
     if (!t) throw new Error('Nie ma takiego utworu w Twojej bibliotece.');
     var fid = a === 'audio' ? t.fileId : t.coverId; if (!fid) throw new Error('Brak pliku.');
+    if (a === 'audio' && b.stream) {   // strumień prosto z Dysku: gra od razu, z przewijaniem (link zna tylko właściciel utworu)
+      if (!t.shared) { DriveApp.getFileById(fid).setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); withDb_(uid, function (d) { if (d.tracks[t.id]) d.tracks[t.id].shared = true; }); }
+      return {ok: true, mime: t.mime, url: 'https://drive.usercontent.google.com/download?id=' + fid + '&export=download&confirm=t'};
+    }
     var blob = DriveApp.getFileById(fid).getBlob();
     return {ok: true, mime: a === 'audio' ? (t.mime || blob.getContentType()) : 'image/jpeg', data: Utilities.base64Encode(blob.getBytes())};
   }
@@ -184,13 +191,14 @@ function tg_(method, payload) {
   var j = JSON.parse(r.getContentText()); if (!j.ok) throw new Error('Telegram ' + method + ': ' + j.description);
   return j.result;
 }
-function pollTelegram() {
+function pollTelegram(budgetMs) {
   if (!P_().getProperty('TG_TOKEN')) return;
-  var lock = LockService.getScriptLock(); if (!lock.tryLock(5000)) return;
+  var lock = LockService.getScriptLock(); if (!lock.tryLock(typeof budgetMs === 'number' ? 300 : 5000)) return;
   try {
     if (!P_().getProperty('BOT_USERNAME')) { try { P_().setProperty('BOT_USERNAME', tg_('getMe').username); tg_('deleteWebhook', {}); } catch (e) {} }
     var started = Date.now(), offset = Number(P_().getProperty('TG_OFFSET') || 0);
-    while (Date.now() - started < 45000) {
+    var limit = typeof budgetMs === 'number' ? budgetMs : 45000;
+    while (Date.now() - started < limit) {
       var ups = tg_('getUpdates', {offset: offset, timeout: 0, allowed_updates: ['message', 'callback_query']});
       if (!ups.length) break;
       for (var i = 0; i < ups.length; i++) {
