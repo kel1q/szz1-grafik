@@ -5,7 +5,7 @@
    Zadania i notatki są tylko na telefonie (localStorage), osobno dla każdego loginu. */
 const CFG=window.SZZ1_CONFIG||{};
 const DEMO=!CFG.API_URL||/[?&]demo\b/.test(location.search);
-const VERSION='5.1.0';
+const VERSION='5.1.1';
 const $=id=>document.getElementById(id);
 const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store={get(k,d){try{const v=localStorage.getItem('szz1.'+k);return v==null?d:JSON.parse(v);}catch(e){return d;}},
@@ -126,23 +126,29 @@ const safeImg=u=>{u=String(u||'');return /^(https:\/\/|data:image\/)[^"'()\s<>]+
 const buzz=n=>{try{if(navigator.vibrate)navigator.vibrate(n);}catch(e){}};
 
 /* ---------- dane ---------- */
-function load(key,quiet){
+function load(key,quiet,bg){
  const known=S.months[key||S.key||''];
  if(!quiet){S.busy=true;spinRefresh(true);}
  return api({action:'schedule',token:S.token,month:key||'',hash:known&&known.hash||''}).then(r=>{
   const d=r.data||{};let data;
   S.me=r.me||S.me;if(r.avatars&&typeof r.avatars==='object'){const o={};Object.keys(r.avatars).forEach(k=>{const u=safeImg(r.avatars[k]);if(u)o[k]=u;});S.avatars=o;store.set('avatars',o);}if(r.avatar!==undefined){const a=safeImg(r.avatar);if(a!==S.avatar){S.avatar=a;store.set('myAvatar',a);}}
   if(d.same&&S.months[d.key])data=S.months[d.key];else{data=privatize(d,S.me);S.months[d.key]=data;}
-  S.key=data.key;if(Array.isArray(r.birthdays)){S.bdays=r.birthdays;store.set('bdays',S.bdays);}
+  if(!bg)S.key=data.key;if(Array.isArray(r.birthdays)){S.bdays=r.birthdays;store.set('bdays',S.bdays);}
   S.offline=false;S.syncedAt=new Date().toISOString();
   const ks=Object.keys(S.months).sort();while(ks.length>4){delete S.months[ks.shift()];}
   store.set('months',S.months);store.set('me',S.me);store.set('syncedAt',S.syncedAt);
-  S.busy=false;spinRefresh(false);render();
- }).catch(e=>{S.busy=false;spinRefresh(false);if(!S.token)return;
+  if(!quiet){S.busy=false;spinRefresh(false);}if(!bg)prefetchNext();render();
+ }).catch(e=>{if(!quiet){S.busy=false;spinRefresh(false);}if(!S.token)return;if(bg)return;
   if(netErr(e)){S.offline=true;render();if(!quiet)toast('Brak internetu — pokazuję ostatni zapisany grafik.');}
   else{toast(e.message);render();}});
 }
 const cur=()=>S.months[S.key]||null;
+/* sąsiedni miesiąc pobieramy w tle — planer, panel dnia i „Kto pracuje” działają też na przełomie miesięcy */
+const pf={};
+function monthList(){const k=Object.keys(S.months);for(const x of k){const ms=S.months[x]&&S.months[x].months;if(ms&&ms.length)return ms.map(m=>m.key);}return [];}
+function need(key){if(!key||S.months[key]||pf[key]||!S.token)return null;if(!DEMO&&!monthList().includes(key))return null;
+ pf[key]=load(key,true,true).finally(()=>{setTimeout(()=>{delete pf[key];},30000);});return pf[key];}
+function prefetchNext(){const t=todayIso();need(keyOf(addDays(t,-dOf(t).getDate()+32)));if(dOf(t).getDate()<=7)need(keyOf(addDays(t,-dOf(t).getDate())));}
 const dayRow=(data,iso)=>data&&data.days.find(d=>d.date===iso)||null;
 function myIdx(data){const n=myName();return data?data.people.findIndex(p=>p.name===n):-1;}
 function myCode(iso){const d=S.months[keyOf(iso)];if(!d)return undefined;const i=myIdx(d),r=dayRow(d,iso);if(i<0||!r)return undefined;return code(r.codes[i]);}
@@ -273,7 +279,7 @@ function vToday(){
  }
  out+=bdayCard();
  out+=todayTasks();
- const wd=S.whoDay==='tom'?addDays(t,1):t,wdata=S.months[keyOf(wd)];
+ const wd=S.whoDay==='tom'?addDays(t,1):t,wdata=S.months[keyOf(wd)];if(!wdata)need(keyOf(wd));
  out+='<div class="sec"><h3>Kto pracuje</h3><div class="seg sm">'+[['tod','Dziś'],['tom','Jutro']].map(x=>'<button data-wd="'+x[0]+'" class="'+((S.whoDay||'tod')===x[0]?'on':'')+'">'+x[1]+'</button>').join('')+'</div></div>'+(wdata?whoHtml(dayRow(wdata,wd),wdata):'<div class="card muted">Grafik na ten dzień jeszcze się nie pobrał.</div>');
  if(i>=0){const M=monthStats(data,i),pct=Math.min(100,Math.round(M.hours/M.norm*100));
   out+='<button class="card month-mini" data-go="liczby"><div class="mm-t"><span>'+esc(cap(String(data.label||'').split(' ')[0]))+' · godziny</span><b>'+M.hours+' <small>/ '+M.norm+' h</small></b></div><div class="bar"><i style="width:'+pct+'%"></i></div><div class="mm-f"><span>'+pl(M.shifts,'zmiana','zmiany','zmian')+'</span>'+(M.otHours?'<span>+'+M.otHours+' h nadgodzin</span>':'')+'<span class="go">Statystyki'+ic('next')+'</span></div></button>';}
@@ -313,6 +319,7 @@ function bdayAll(){const nx=bdNext();if(!nx.length)return '';
 function vPlan(){
  const t=todayIso(),base=mondayOf(t),mon=addDays(base,S.week*7),sun=addDays(mon,6);
  if(!S.pday||S.pday<mon||S.pday>sun)S.pday=(t>=mon&&t<=sun)?t:mon;
+ need(keyOf(mon));need(keyOf(sun));
  const sel=S.pday,sd=dOf(sel),c=myCode(sel),nd=notesDay(sel),od=overdue();
  const head='<small>'+esc(cap(MONN[sd.getMonth()])+' '+sd.getFullYear())+'</small><div class="ph-row"><h1>Planer</h1>'+(sel!==t?'<div class="nav2"><button data-pt class="txt">Dziś</button></div>':'')+'</div>';
  // tydzień: kolor dnia = Twoja zmiana, pomarańczowa liczba = otwarte zadania; przesuń palcem, żeby zmienić tydzień
@@ -412,13 +419,14 @@ function vAccount(){
 let sheetFlush=null;
 function openDay(iso){
  const data=S.months[keyOf(iso)],r=data&&dayRow(data,iso);
+ if(!data){const w=need(keyOf(iso));if(w)w.then(()=>{const sh=$('sheet');if(sh&&sh.dataset.iso===iso&&S.months[keyOf(iso)]){sheetFlush&&sheetFlush();openDay(iso);}});}
  closeSheet(false);const ov=document.createElement('div');ov.className='ov';ov.id='ov';
- const sh=document.createElement('div');sh.className='sheet';sh.id='sheet';sh.setAttribute('role','dialog');sh.setAttribute('aria-modal','true');sh.setAttribute('aria-label',plLong(iso));
+ const sh=document.createElement('div');sh.className='sheet';sh.id='sheet';sh.setAttribute('role','dialog');sh.setAttribute('aria-modal','true');sh.setAttribute('aria-label',plLong(iso));sh.dataset.iso=iso;
  const i=data?myIdx(data):-1,c=r&&i>=0?code(r.codes[i]):null;
  const draw=()=>{const nd=notesDay(iso);return '<div class="grab"></div><div class="sheet-h"><div><small>'+esc(relD(iso)===shortD(iso)?DOWL[dOf(iso).getDay()]:cap(relD(iso))+' · '+DOWL[dOf(iso).getDay()])+'</small><h4>'+dOf(iso).getDate()+' '+MON[dOf(iso).getMonth()]+'</h4></div>'+(c?'<span class="pd-s k-'+c.k+'">'+esc(codeName(c).replace(' · nadgodziny',''))+(c.ot?' +':'')+'</span>':'')+'<button class="ibtn" id="shX" aria-label="Zamknij">'+ic('x')+'</button></div>'+
   '<div class="card"><div class="ch">'+ic('plan')+'<h3>Zadania</h3></div><div id="shT">'+(nd.t.length?taskList(iso,nd.t):'<p class="muted empty-s">Brak zadań na ten dzień.</p>')+'</div>'+composer('qs',iso)+'</div>'+
   sticky('ntIn',iso,nd.n)+
-  (data?'<div class="sec"><h3>Kto pracuje</h3></div>'+whoHtml(r,data)+(r&&(r.obsI||r.obsII)?'<p class="note">Obsada: dniówka '+esc(r.obsI||'–')+', nocka '+esc(r.obsII||'–')+'</p>':''):'');};
+  (data?'<div class="sec"><h3>Kto pracuje</h3></div>'+whoHtml(r,data)+(r&&(r.obsI||r.obsII)?'<p class="note">Obsada: dniówka '+esc(r.obsI||'–')+', nocka '+esc(r.obsII||'–')+'</p>':''):'<div class="sec"><h3>Kto pracuje</h3></div><div class="card muted">'+(pf[keyOf(iso)]?'Pobieram grafik na '+esc(MONN[dOf(iso).getMonth()])+'…':'Grafiku na '+esc(MONN[dOf(iso).getMonth()])+' jeszcze nie ma w arkuszu.')+'</div>');};
  sh.innerHTML=draw();
  document.body.append(ov,sh);document.body.classList.add('locked');
  const wire=()=>{ov.onclick=()=>closeSheet();sh.querySelector('#shX').onclick=()=>closeSheet();
