@@ -5,7 +5,7 @@
    Zadania i notatki są tylko na telefonie (localStorage), osobno dla każdego loginu. */
 const CFG=window.SZZ1_CONFIG||{};
 const DEMO=!CFG.API_URL||/[?&]demo\b/.test(location.search);
-const VERSION='5.0.0';
+const VERSION='5.1.0';
 const $=id=>document.getElementById(id);
 const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store={get(k,d){try{const v=localStorage.getItem('szz1.'+k);return v==null?d:JSON.parse(v);}catch(e){return d;}},
@@ -158,20 +158,19 @@ const openCount=iso=>notesDay(iso).t.filter(x=>!x.d).length;
 const hasNotes=iso=>{const d=notesDay(iso);return d.t.length>0||!!d.n;};
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 function overdue(){const t=todayIso(),all=notesAll(),out=[];Object.keys(all).sort().forEach(iso=>{if(iso>=t)return;(all[iso].t||[]).forEach(x=>{if(!x.d)out.push([iso,x]);});});return out;}
-const taskSort=(a,b)=>((a.d?1:0)-(b.d?1:0))||((b.p?1:0)-(a.p?1:0))||String(a.h||'99').localeCompare(String(b.h||'99'));
+const taskSort=(a,b)=>((a.d?1:0)-(b.d?1:0))||((b.p?1:0)-(a.p?1:0));
 function taskLi(iso,x,o){
  return '<li class="tk'+(x.d?' done':'')+(x.p?' imp':'')+'" data-iso="'+iso+'" data-id="'+esc(x.id)+'">'+
   '<button class="tk-chk" data-act="tg" aria-label="'+(x.d?'Oznacz jako niezrobione':'Oznacz jako zrobione')+'">'+ic('check')+'</button>'+
-  '<span class="tk-x">'+esc(x.x)+((x.h||o&&o.date)?'<small>'+(o&&o.date?ic('cal')+esc(relD(iso)):'')+(x.h?ic('clock')+esc(x.h):'')+'</small>':'')+'</span>'+
+  '<span class="tk-x">'+esc(x.x)+(o&&o.date?'<small>'+ic('cal')+esc(relD(iso))+'</small>':'')+'</span>'+
   (o&&o.move?'<button class="tk-b" data-act="mv" aria-label="Przenieś na dziś">'+ic('move')+'</button>':'')+
   '<button class="tk-b star" data-act="st" aria-label="'+(x.p?'Zwykłe':'Ważne')+'" aria-pressed="'+!!x.p+'">'+ic('star')+'</button>'+
   '<button class="tk-b" data-act="rm" aria-label="Usuń">'+ic('x')+'</button></li>';}
 function taskList(iso,list,o){return list.length?'<ul class="todo">'+list.slice().sort(taskSort).map(x=>taskLi(iso,x,o)).join('')+'</ul>':'';}
 function composer(id,iso,o){o=o||{};
- return '<form class="add" id="'+id+'" data-iso="'+(iso||'')+'"><div class="add-r"><span class="add-plus">'+ic('plus')+'</span><input class="add-x" id="'+id+'X" placeholder="'+esc(o.ph||'Dodaj zadanie')+'" aria-label="Nowe zadanie" maxlength="160" enterkeyhint="done" autocomplete="off"><button type="submit" class="add-go" aria-label="Dodaj">'+ic('arrow')+'</button></div>'+
-  '<div class="add-o">'+(o.date?'<label class="add-f">'+ic('cal')+'<input type="date" class="add-d" id="'+id+'D" value="'+esc(iso)+'" aria-label="Dzień"></label>':'')+
-  '<label class="add-f">'+ic('clock')+'<input type="time" class="add-t" id="'+id+'T" aria-label="Godzina (opcjonalnie)"></label>'+
-  '<button type="button" class="add-f add-p" aria-pressed="false">'+ic('star')+'<span>Ważne</span></button></div></form>';}
+ return '<form class="add" id="'+id+'" data-iso="'+(iso||'')+'"><span class="add-plus">'+ic('plus')+'</span><input class="add-x" id="'+id+'X" placeholder="'+esc(o.ph||'Dodaj zadanie')+'" aria-label="Nowe zadanie" maxlength="160" enterkeyhint="done" autocomplete="off"><button type="submit" class="add-go" aria-label="Dodaj">'+ic('arrow')+'</button></form>';}
+// notatka jak żółta karteczka: dotknij i pisz, zapis sam
+function sticky(id,iso,txt){return '<label class="sticky'+(txt?' has':'')+'"><span class="st-h">'+ic('note')+'Notatka</span><textarea class="noteta" id="'+id+'" rows="2" placeholder="Dotknij i napisz — np. kod do szafki, kto zastępuje…" aria-label="Notatka na '+esc(plLong(iso))+'" maxlength="2000">'+esc(txt)+'</textarea></label>';}
 /* jedna obsługa zadań dla każdego miejsca (ekran i panel dnia) */
 function bindTasks(root,after){
  root.querySelectorAll('.tk [data-act]').forEach(b=>b.onclick=e=>{e.stopPropagation();const li=b.closest('.tk'),iso=li.dataset.iso,id=li.dataset.id,d=notesDay(iso),x=d.t.find(y=>y.id===id);if(!x)return;const a=b.dataset.act;
@@ -180,17 +179,14 @@ function bindTasks(root,after){
   else if(a==='rm'){d.t=d.t.filter(y=>y!==x);notesSave(iso,d);toast('Usunięto zadanie.',{label:'Cofnij',fn:()=>{const e2=notesDay(iso);e2.t.push(x);notesSave(iso,e2);after();}});}
   else if(a==='mv'){d.t=d.t.filter(y=>y!==x);notesSave(iso,d);const t=notesDay(todayIso());t.t.push(x);notesSave(todayIso(),t);}
   after();});
- root.querySelectorAll('form.add').forEach(f=>{const p=f.querySelector('.add-p');
-  p.onclick=()=>{const on=p.getAttribute('aria-pressed')!=='true';p.setAttribute('aria-pressed',on);};
-  const dd=f.querySelector('.add-d');if(dd)dd.onchange=()=>{S.qaDate=dd.value;};
+ root.querySelectorAll('form.add').forEach(f=>{
   f.onsubmit=e=>{e.preventDefault();const i=f.querySelector('.add-x'),x=i.value.trim();if(!x){i.focus();return;}
-   const iso=(dd&&dd.value)||f.dataset.iso||todayIso(),d=notesDay(iso);
-   d.t.push({id:uid(),x:x,h:f.querySelector('.add-t').value||'',p:p.getAttribute('aria-pressed')==='true'?1:0});notesSave(iso,d);buzz(6);
-   i.value='';f.querySelector('.add-t').value='';
+   const iso=f.dataset.iso||todayIso(),d=notesDay(iso);
+   d.t.push({id:uid(),x:x});notesSave(iso,d);buzz(6);i.value='';
    after(true);};});
 }
-function bindNote(n,iso){let tm=0;const key=nKey(),put=()=>{clearTimeout(tm);if(nKey()!==key)return;const d=notesDay(iso),v=n.value.trim();if(d.n!==v){d.n=v;notesSave(iso,d);}};
- n.oninput=()=>{clearTimeout(tm);tm=setTimeout(put,400);};n.onblur=put;return put;}
+function bindNote(n,iso){let tm=0;const fit=()=>{n.style.height='auto';n.style.height=Math.max(52,n.scrollHeight)+'px';n.closest('.sticky')?.classList.toggle('has',!!n.value.trim());};requestAnimationFrame(fit);const key=nKey(),put=()=>{clearTimeout(tm);if(nKey()!==key)return;const d=notesDay(iso),v=n.value.trim();if(d.n!==v){d.n=v;notesSave(iso,d);}};
+ n.oninput=()=>{fit();clearTimeout(tm);tm=setTimeout(put,400);};n.onblur=put;return put;}
 
 /* ---------- powłoka ---------- */
 const TABS_ALL=[['dzis','Dziś','home'],['plan','Planer','plan'],['grafik','Grafik','cal'],['liczby','Liczby','chart']];
@@ -319,31 +315,32 @@ function vPlan(){
  if(!S.pday||S.pday<mon||S.pday>sun)S.pday=(t>=mon&&t<=sun)?t:mon;
  const sel=S.pday,sd=dOf(sel),c=myCode(sel),nd=notesDay(sel),od=overdue();
  const head='<small>'+esc(cap(MONN[sd.getMonth()])+' '+sd.getFullYear())+'</small><div class="ph-row"><h1>Planer</h1>'+(sel!==t?'<div class="nav2"><button data-pt class="txt">Dziś</button></div>':'')+'</div>';
- // tydzień: 7 dni do wyboru, kropka = Twoja zmiana, liczba = otwarte zadania
- let wk='<div class="wk" id="wkStrip"><button class="wk-a" data-wk="-1" aria-label="Poprzedni tydzień">'+ic('prev')+'</button><div class="wk-days">';
+ // tydzień: kolor dnia = Twoja zmiana, pomarańczowa liczba = otwarte zadania; przesuń palcem, żeby zmienić tydzień
+ let out='<div class="wk" id="wkStrip"><button class="wk-a" data-wk="-1" aria-label="Poprzedni tydzień">'+ic('prev')+'</button><div class="wk-days">';
  for(let n=0;n<7;n++){const iso=addDays(mon,n),d=dOf(iso),x=myCode(iso),oc=openCount(iso);
-  wk+='<button class="wd'+(iso===sel?' sel':'')+(iso===t?' today':'')+(d.getDay()%6===0?' we':'')+'" data-pd="'+iso+'" aria-label="'+esc(plLong(iso)+', '+word(x)+(oc?', zadania: '+oc:''))+'"><small>'+DOW[d.getDay()]+'</small><b>'+d.getDate()+'</b><i class="wd-dot'+(x&&x.k!=='W'?' k-'+x.k:'')+'"></i>'+(oc?'<em>'+oc+'</em>':'')+'</button>';}
- wk+='</div><button class="wk-a" data-wk="1" aria-label="Następny tydzień">'+ic('next')+'</button></div>';
- let out=wk;
- // wybrany dzień
+  out+='<button class="wd k-'+(x?x.k:'X')+(iso===sel?' sel':'')+(iso===t?' today':'')+(iso<t?' past':'')+(d.getDay()%6===0?' we':'')+'" data-pd="'+iso+'" aria-label="'+esc(plLong(iso)+', '+word(x)+(oc?', zadania: '+oc:''))+'"><small>'+DOW[d.getDay()]+'</small><b>'+d.getDate()+'</b><span class="wd-c">'+(x&&x.k!=='W'?esc(x.label):'')+'</span>'+(oc?'<em>'+oc+'</em>':'')+'</button>';}
+ out+='</div><button class="wk-a" data-wk="1" aria-label="Następny tydzień">'+ic('next')+'</button></div>';
+ // karta wybranego dnia
  const name=sel===t?'Dziś':sel===addDays(t,1)?'Jutro':sel===addDays(t,-1)?'Wczoraj':cap(DOWL[sd.getDay()]);
- out+='<div class="pd-head"><div><h2>'+esc(name)+'</h2><small>'+(name===cap(DOWL[sd.getDay()])?'':DOWL[sd.getDay()]+', ')+sd.getDate()+' '+MON[sd.getMonth()]+'</small></div>'+
-  (c?'<span class="pd-s k-'+c.k+'">'+esc(c.work?(c.k==='I'?'Dniówka':'Nocka')+(c.ot?' +':''):c.off?'Wolne':codeName(c))+'</span>':'')+'</div>';
+ const all=nd.t.length,done=nd.t.filter(x=>x.d).length,k=c?c.k:'X';
+ const shift=c?(c.work?(c.k==='I'?'Dniówka':'Nocka')+(c.ot?' + nadgodziny':''):c.off?'Wolne':codeName(c)):'Brak wpisu w grafiku';
+ out+='<div class="pday2 k-'+k+'"><div class="pd2-top"><div><small>'+(name===cap(DOWL[sd.getDay()])?'':esc(DOWL[sd.getDay()])+' · ')+sd.getDate()+' '+MON[sd.getMonth()]+'</small><h2>'+esc(name)+'</h2></div><span class="pd2-s">'+ic(c&&c.work?(c.k==='I'?'sun':'moon'):'cal')+esc(shift)+'</span></div>'+
+  (all?'<div class="pd2-p"><div class="bar"><i style="width:'+Math.round(done/all*100)+'%"></i></div><span>'+(done===all?'Wszystko zrobione 🎉':done+' z '+all+' zrobione')+'</span></div>':'')+'</div>';
  const bd=bdaysOn(sel);if(bd.length)out+='<div class="bd-line">'+ic('cake')+'<span>Urodziny: <b>'+esc(bd.join(', '))+'</b></span></div>';
- if(sel===t&&od.length)out+='<div class="card od"><div class="ch">'+ic('alert')+'<h3>Zaległe</h3><button class="link sm" id="odAll">Przenieś na dziś</button></div><ul class="todo">'+od.map(x=>taskLi(x[0],x[1],{date:1,move:1})).join('')+'</ul></div>';
- out+='<div class="card tasks-card"><ul class="todo" data-iso="'+sel+'">'+nd.t.slice().sort(taskSort).map(x=>taskLi(sel,x)).join('')+'</ul>'+composer('qp',sel,{ph:nd.t.length?'Dodaj zadanie':'Pierwsze zadanie na ten dzień'})+'</div>';
- out+='<div class="card note-card"><div class="ch">'+ic('note')+'<h3>Notatka</h3></div><textarea class="noteta" id="pNote-'+sel+'" placeholder="Np. kod do szafki, kto zastępuje, co przekazać…" maxlength="2000">'+esc(nd.n)+'</textarea></div>';
+ if(sel===t&&od.length)out+='<div class="card od"><div class="ch">'+ic('alert')+'<h3>Zaległe</h3><button class="link sm" id="odAll">Wszystkie na dziś</button></div><ul class="todo">'+od.map(x=>taskLi(x[0],x[1],{date:1,move:1})).join('')+'</ul></div>';
+ out+=composer('qp',sel,{ph:sel===t?'Co dziś do zrobienia?':'Dodaj zadanie na '+(name==='Jutro'?'jutro':shortD(sel))});
+ out+=all?'<div class="card tasks-card"><ul class="todo">'+nd.t.slice().sort(taskSort).map(x=>taskLi(sel,x)).join('')+'</ul></div>':'<p class="empty-pl">'+ic('check')+'<span>Brak zadań. Wpisz coś wyżej i naciśnij Enter.</span></p>';
+ out+=sticky('pNote-'+sel,sel,nd.n);
  out+='<button class="card action" data-day="'+sel+'">'+ic('users')+'<span><b>Kto pracuje tego dnia</b><small>Dniówka i nocka zespołu</small></span>'+ic('next')+'</button>';
- // wkrótce: otwarte zadania z najbliższych 14 dni (poza wybranym dniem)
  const up=[];for(let n=0;n<14&&up.length<8;n++){const iso=addDays(t,n);if(iso===sel)continue;notesDay(iso).t.filter(x=>!x.d).sort(taskSort).forEach(x=>{if(up.length<8)up.push([iso,x]);});}
- if(up.length)out+='<div class="sec"><h3>Wkrótce</h3></div><div class="card list up">'+up.map(x=>'<button class="row up-r" data-pd="'+x[0]+'"><span class="up-d">'+esc(relD(x[0]))+'</span><span class="up-x">'+(x[1].p?ic('star','st'):'')+esc(x[1].x)+'</span>'+(x[1].h?'<small>'+esc(x[1].h)+'</small>':'')+'</button>').join('')+'</div>';
+ if(up.length)out+='<div class="sec"><h3>Wkrótce</h3></div><div class="card list up">'+up.map(x=>'<button class="row up-r" data-pd="'+x[0]+'"><span class="up-d">'+esc(relD(x[0]))+'</span><span class="up-x">'+(x[1].p?ic('star','st'):'')+esc(x[1].x)+'</span>'+ic('next')+'</button>').join('')+'</div>';
  out+='<p class="note center">Zadania i notatki są tylko na tym telefonie.</p>';
  return {head,body:out};
 }
 
 /* ---------- Grafik (mój / zespół) ---------- */
 function monthNav(){const data=cur(),ms=(data&&data.months)||[],i=ms.findIndex(m=>m.key===S.key);
- return '<div class="ph-row"><h1>'+esc(cap(data?data.label:'…'))+'</h1><div class="nav2"><button data-mo="-1"'+(i>0?'':' disabled')+' aria-label="Poprzedni miesiąc">'+ic('prev')+'</button><button data-mo="1"'+(i>=0&&i<ms.length-1?'':' disabled')+' aria-label="Następny miesiąc">'+ic('next')+'</button></div></div>';}
+ const tk=keyOf(todayIso());return '<div class="ph-row"><h1>'+esc(cap(data?data.label:'…'))+'</h1><div class="nav2">'+(S.key!==tk&&S.months[tk]?'<button class="txt" data-mnow>Dziś</button>':'')+'<button data-mo="-1"'+(i>0?'':' disabled')+' aria-label="Poprzedni miesiąc">'+ic('prev')+'</button><button data-mo="1"'+(i>=0&&i<ms.length-1?'':' disabled')+' aria-label="Następny miesiąc">'+ic('next')+'</button></div></div>';}
 function vGrafik(){
  const data=cur(),head='<small>Grafik</small>'+monthNav()+'<div class="seg wide">'+[['me','Mój grafik'],['team','Cały zespół']].map(x=>'<button data-gv="'+x[0]+'" class="'+(S.gview===x[0]?'on':'')+'">'+x[1]+'</button>').join('')+'</div>';
  if(!data)return {head,body:skel};
@@ -356,7 +353,7 @@ function myMonth(data){
  const used={},M=monthStats(data,i);let ot=0,nt=0;
  for(let d=1;d<=days;d++){const iso=data.key+'-'+pad(d),r=dayRow(data,iso),c=r?code(r.codes[i]):null;if(c){used[c.k]=c;if(c.ot)ot=1;}if(hasNotes(iso))nt=1;g+=dayCell(iso,c);}
  return '<div class="kpis"><div><b>'+M.hours+'<small> h</small></b><span>z '+M.norm+' h</span></div><div><b>'+M.I+'</b><span>dniówek</span></div><div><b>'+M.II+'</b><span>nocek</span></div><div><b>'+(M.otHours?'+'+M.otHours:'0')+'<small> h</small></b><span>nadgodziny</span></div></div>'+
-  '<div class="card"><div class="cal">'+g+'</div><div class="legend">'+sorted(used).map(c=>'<span class="k-'+c.k+'"><i></i>'+esc(codeName(c))+'</span>').join('')+(ot?'<span>+ nadgodziny</span>':'')+(nt?'<span><i class="dot-l"></i>zadania / notatka</span>':'')+'</div></div>';
+  '<div class="card cal-card" id="calSw"><div class="cal">'+g+'</div><div class="legend">'+sorted(used).map(c=>'<span class="k-'+c.k+'"><i></i>'+esc(codeName(c))+'</span>').join('')+(ot?'<span>+ nadgodziny</span>':'')+(nt?'<span><i class="dot-l"></i>zadania / notatka</span>':'')+'</div></div>';
 }
 function teamTable(data){
  const me=myName(),t=todayIso(),n=data.people.length,many=n>12,used={};
@@ -420,7 +417,7 @@ function openDay(iso){
  const i=data?myIdx(data):-1,c=r&&i>=0?code(r.codes[i]):null;
  const draw=()=>{const nd=notesDay(iso);return '<div class="grab"></div><div class="sheet-h"><div><small>'+esc(relD(iso)===shortD(iso)?DOWL[dOf(iso).getDay()]:cap(relD(iso))+' · '+DOWL[dOf(iso).getDay()])+'</small><h4>'+dOf(iso).getDate()+' '+MON[dOf(iso).getMonth()]+'</h4></div>'+(c?'<span class="pd-s k-'+c.k+'">'+esc(codeName(c).replace(' · nadgodziny',''))+(c.ot?' +':'')+'</span>':'')+'<button class="ibtn" id="shX" aria-label="Zamknij">'+ic('x')+'</button></div>'+
   '<div class="card"><div class="ch">'+ic('plan')+'<h3>Zadania</h3></div><div id="shT">'+(nd.t.length?taskList(iso,nd.t):'<p class="muted empty-s">Brak zadań na ten dzień.</p>')+'</div>'+composer('qs',iso)+'</div>'+
-  '<div class="card"><div class="ch">'+ic('note')+'<h3>Notatka</h3></div><textarea class="noteta" id="ntIn" placeholder="Np. kod do szafki, kto zastępuje, co przekazać…" aria-label="Notatka na ten dzień" maxlength="2000">'+esc(nd.n)+'</textarea></div>'+
+  sticky('ntIn',iso,nd.n)+
   (data?'<div class="sec"><h3>Kto pracuje</h3></div>'+whoHtml(r,data)+(r&&(r.obsI||r.obsII)?'<p class="note">Obsada: dniówka '+esc(r.obsI||'–')+', nocka '+esc(r.obsII||'–')+'</p>':''):'');};
  sh.innerHTML=draw();
  document.body.append(ov,sh);document.body.classList.add('locked');
@@ -461,6 +458,9 @@ function bind(fresh){
  m.querySelectorAll('[data-mo]').forEach(b=>b.onclick=()=>{const d=cur();if(!d)return;const ms=d.months||[],i=ms.findIndex(x=>x.key===S.key),n=ms[i+(+b.dataset.mo)];if(!n)return;
   const have=!!S.months[n.key];if(!have&&S.offline&&!navigator.onLine){toast('Brak internetu — tego miesiąca nie ma na telefonie.');return;}
   if(have){S.key=n.key;render();}load(n.key,have);});
+ m.querySelectorAll('[data-mnow]').forEach(b=>b.onclick=()=>{S.key=keyOf(todayIso());lastTab='';render();});
+ const cs=$('calSw');if(cs){let x0=null,y0=0;cs.addEventListener('touchstart',e=>{x0=e.touches[0].clientX;y0=e.touches[0].clientY;},{passive:true});
+  cs.addEventListener('touchend',e=>{if(x0==null)return;const dx=e.changedTouches[0].clientX-x0,dy=e.changedTouches[0].clientY-y0;x0=null;if(Math.abs(dx)>60&&Math.abs(dx)>Math.abs(dy)*1.5){const b=m.querySelector('[data-mo="'+(dx<0?1:-1)+'"]');if(b&&!b.disabled){buzz(4);b.click();}}});}
  m.querySelectorAll('[data-th]').forEach(b=>b.onclick=()=>{store.set('theme',b.dataset.th);setTheme();render();});
  const tt=$('tgToday');if(tt&&fresh)requestAnimationFrame(()=>{const y=tt.getBoundingClientRect().top+scrollY-140;window.scrollTo(0,Math.max(0,y));});
  const st=m.querySelector('.strip .today');if(st&&fresh)st.parentNode.scrollLeft=0;

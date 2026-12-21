@@ -469,3 +469,86 @@ html,body{overscroll-behavior:none}
 .up-x .st{width:14px;height:14px;color:var(--orange);fill:var(--orange)}
 .up-r small{font-size:14px;color:var(--ink3)}
 
+
+/* ================= v5.1 — żywszy wygląd ================= */
+:root{--acc:#0A84FF;--acc2:#5E5CE6;--acc-t:rgba(10,132,255,.12);--grad:linear-gradient(135deg,#0A84FF,#5E5CE6)}
+:root[data-theme=dark]{--acc:#409CFF;--acc2:#7D7AFF;--acc-t:rgba(64,156,255,.16)}
+:root:not([data-theme=dark]) .card{box-shadow:0 1px 2px rgba(15,25,65,.04),0 6px 18px -10px rgba(15,25,65,.12)}
+.card,.action,.cd,.wd,.chip,.btn{transition:transform .18s var(--ease),box-shadow .2s,background .2s}
+.card.action:active,button.card:active{transform:scale(.98)}
+/* dolny pasek: aktywna karta w kolorowej „pigułce” */
+.tab .ic{padding:3px 12px;width:50px;height:30px;border-radius:15px;box-sizing:border-box;transition:background .25s var(--ease),transform .2s var(--ease)}
+.tab.on .ic{background:var(--acc-t)}
+.tab.on{font-weight:600}
+/* przyciski główne z gradientem */
+.btn:not(.ghost),.add-plus,.add-go,.action>.ic:first-child{background:var(--grad)}
+.bar i{background:var(--grad)}
+
+/* ----- planer ----- */
+.wk{margin:0 -6px 14px;padding:8px 2px;border-radius:20px}
+.wd{gap:4px;padding:7px 0 8px;border-radius:16px}
+.wd b{width:36px;height:36px;font-size:18px;border-radius:12px;background:transparent;transition:all .2s var(--ease)}
+.wd.k-I b,.wd.k-II b{background:color-mix(in srgb,var(--c) 16%,transparent);color:var(--ink)}
+.wd.k-I.we b,.wd.k-II.we b{color:var(--ink)}
+.wd.past{opacity:.55}
+.wd.today b{box-shadow:inset 0 0 0 2px var(--acc)}
+.wd.sel b{background:linear-gradient(150deg,var(--g1,#3B8CF0),var(--g2,#1659B5));color:#fff;box-shadow:0 6px 14px -6px var(--c,var(--acc));transform:translateY(-1px) scale(1.06)}
+.wd.sel.k-W b,.wd.sel.k-X b{background:var(--ink);color:var(--bg);box-shadow:none}
+.wd.sel.today.k-W b,.wd.sel.today.k-X b{background:var(--grad);color:#fff}
+.wd-c{height:12px;font-size:10px;font-weight:700;line-height:12px;color:var(--c,var(--ink3))}
+.wd.k-W .wd-c,.wd.k-X .wd-c{color:var(--ink3)}
+.wd em{top:2px;right:calc(50% - 26px)}
+.pday2{position:relative;overflow:hidden;margin-bottom:12px;padding:16px 18px 14px;border-radius:22px;color:var(--t);background:linear-gradient(150deg,var(--g1),var(--g2));animation:pop .3s var(--ease)}
+.pday2.k-W,.pday2.k-X{color:var(--ink);background:var(--card)}
+.pday2::after{content:"";position:absolute;right:-40px;top:-50px;width:150px;height:150px;border-radius:50%;background:rgba(255,255,255,.12)}
+.pday2.k-W::after,.pday2.k-X::after{background:var(--acc-t)}
+.pd2-top{position:relative;z-index:1;display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.pd2-top small{font-size:14px;font-weight:600;opacity:.8;text-transform:capitalize}
+.pd2-top h2{font:800 30px/1.1 var(--fontd);letter-spacing:-.03em;margin-top:2px}
+.pd2-s{display:inline-flex;align-items:center;gap:5px;height:30px;padding:0 11px;border-radius:15px;background:rgba(255,255,255,.2);font-size:14px;font-weight:600;white-space:nowrap}
+.pday2.k-W .pd2-s,.pday2.k-X .pd2-s{background:var(--fill);color:var(--ink2)}
+.pd2-s .ic{width:16px;height:16px;stroke-width:2.2}
+.pd2-p{position:relative;z-index:1;display:flex;align-items:center;gap:10px;margin-top:14px;font-size:14px;font-weight:600}
+.pd2-p .bar{flex:1;height:6px;background:rgba(255,255,255,.25)}
+.pday2.k-W .pd2-p .bar,.pday2.k-X .pd2-p .bar{background:var(--fill)}
+.pd2-p .bar i{background:#fff}
+.pday2.k-W .pd2-p .bar i,.pday2.k-X .pd2-p .bar i{background:var(--grad)}
+/* jedno pole dodawania: duże, zaokrąglone, bez godzin */
+.add{display:flex;align-items:center;gap:10px;height:54px;margin:0 0 12px;padding:0 7px 0 8px;border-radius:27px;background:var(--card);box-shadow:inset 0 0 0 1.5px transparent;transition:box-shadow .2s}
+:root:not([data-theme=dark]) .add{box-shadow:0 1px 2px rgba(15,25,65,.05),0 6px 18px -10px rgba(15,25,65,.14)}
+.add:focus-within{box-shadow:inset 0 0 0 2px var(--acc)!important}
+.add-plus{width:38px;height:38px;flex:0 0 38px;margin:0;border-radius:50%;color:#fff}
+.add-plus .ic{width:20px;height:20px}
+.add-x{flex:1;min-width:0;height:100%;font-size:17px}
+.add-go{width:40px;height:40px;flex:0 0 40px}
+.add:focus-within .add-go{opacity:1;transform:none;pointer-events:auto}
+.card .add{margin:6px -6px 4px;height:48px;background:var(--card2);box-shadow:none}
+.card .add-plus{width:32px;height:32px;flex-basis:32px}
+.tasks-card{padding:2px 16px}
+.empty-pl{display:flex;align-items:center;gap:10px;margin:0 4px 14px;color:var(--ink3);font-size:15px}
+.empty-pl .ic{width:22px;height:22px;padding:4px;border-radius:50%;background:var(--fill);stroke-width:2.6}
+/* odhaczenie: animacja */
+.tk.done .tk-chk .ic{background:var(--grad);animation:tick .35s var(--ease)}
+.tk.done .tk-x{text-decoration:line-through;text-decoration-color:var(--ink4)}
+@keyframes tick{0%{transform:scale(.6)}60%{transform:scale(1.18)}100%{transform:scale(1)}}
+/* notatka = żółta karteczka */
+.sticky{position:relative;display:block;margin-bottom:14px;padding:12px 16px 10px;border-radius:18px;background:#FFF4C2;color:#3D3000;cursor:text;box-shadow:0 8px 20px -14px rgba(120,90,0,.6);transform:rotate(-.4deg)}
+:root[data-theme=dark] .sticky{background:#3A3216;color:#FFE9A3;box-shadow:none}
+.sticky:focus-within{transform:none;box-shadow:0 0 0 2px #FFB511}
+.st-h{display:flex;align-items:center;gap:6px;margin-bottom:4px;font-size:13px;font-weight:700;letter-spacing:.02em;text-transform:uppercase;opacity:.75}
+.st-h .ic{width:15px;height:15px;stroke-width:2.3}
+.sticky .noteta{min-height:52px;padding:0;font-size:17px;line-height:1.45;color:inherit;resize:none;overflow:hidden}
+.sticky .noteta::placeholder{color:currentColor;opacity:.45}
+.sheet .sticky{transform:none}
+.up-r .ic{width:16px;height:16px;color:var(--ink4)}
+/* grafik: przesuwanie miesięcy palcem */
+.cal-card{touch-action:pan-y}
+.cal-card.sw-l{animation:swl .28s var(--ease)}
+.cal-card.sw-r{animation:swr .28s var(--ease)}
+@keyframes swl{0%{transform:translateX(0)}40%{transform:translateX(-14px);opacity:.6}100%{transform:none}}
+@keyframes swr{0%{transform:translateX(0)}40%{transform:translateX(14px);opacity:.6}100%{transform:none}}
+.cal .cd{height:54px;border-radius:14px}
+.cal .cd:active{transform:scale(.92)}
+.nav2 .txt{padding:0 13px;font-weight:600}
+.sticky .noteta,.sticky .noteta:focus,.sticky .noteta:focus-visible{outline:none;border:0;box-shadow:none;background:transparent;border-radius:0}
+.pd2-top small{text-transform:none}
