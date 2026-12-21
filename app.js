@@ -5,14 +5,14 @@
    Zadania i notatki są tylko na telefonie (localStorage), osobno dla każdego loginu. */
 const CFG=window.SZZ1_CONFIG||{};
 const DEMO=!CFG.API_URL||/[?&]demo\b/.test(location.search);
-const VERSION='4.1.0';
+const VERSION='4.2.0';
 const $=id=>document.getElementById(id);
 const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store={get(k,d){try{const v=localStorage.getItem('szz1.'+k);return v==null?d:JSON.parse(v);}catch(e){return d;}},
  set(k,v){try{localStorage.setItem('szz1.'+k,JSON.stringify(v));return true;}catch(e){return false;}},
  del(k){try{localStorage.removeItem('szz1.'+k);}catch(e){}}};
 // v3: zdjęcia i gra usunięte — sprzątamy stare dane z telefonu
-['avatar','avatars','game'].forEach(store.del);// „game” z v2 = dziś „beta” (rola Beta Tester z Operation Hub)
+['avatar','game'].forEach(store.del);// „game” z v2 = dziś „beta” (rola Beta Tester z Operation Hub)
 // v3.1 (RODO): stary zapis grafiku miał powody nieobecności i nadgodziny wszystkich osób — kasujemy go raz
 if(!store.get('rodo1',false)){store.del('months');store.set('rodo1',true);}
 /* RODO: o innych osobach telefon wie tylko, czy mają dniówkę albo nockę.
@@ -58,7 +58,7 @@ const pl=(n,a,b,c)=>n+' '+(n===1?a:(n%10>=2&&n%10<=4&&(n%100<10||n%100>=20))?b:c
 const cap=s=>String(s).replace(/^./,x=>x.toUpperCase());
 
 /* ---------- stan ---------- */
-const S={avatar:store.get('myAvatar',''),token:store.get('token',''),login:store.get('login',''),me:store.get('me',''),beta:store.get('beta',false),
+const S={avatar:store.get('myAvatar',''),avatars:store.get('avatars',{}),admin:store.get('admin',false),token:store.get('token',''),login:store.get('login',''),me:store.get('me',''),beta:store.get('beta',false),
  months:store.get('months',{}),key:'',tab:'dzis',busy:false,offline:false,syncedAt:store.get('syncedAt',''),
  gview:store.get('gview','me'),bdays:store.get('bdays',[]),whoDay:'tod',week:0,pfilter:store.get('pfilter','all'),qaDate:''};
 const myName=()=>S.me||store.get('localMe','');
@@ -99,7 +99,8 @@ const ICON={
  alert:'<path d="M12 4 2.8 19.5h18.4z"/><path d="M12 10v4M12 17h.01"/>'};
 const ic=(k,c)=>'<svg class="ic'+(c?' '+c:'')+'" viewBox="0 0 24 24" aria-hidden="true">'+ICON[k]+'</svg>';
 const pill=c=>'<span class="pill k-'+c.k+'">'+esc(c.label)+'</span>';
-const ava=name=>'<span class="ava" style="--h:'+hue(name)+'">'+esc(ini(name))+'</span>';
+const photoOf=name=>(S.avatars&&safeImg(S.avatars[name]))||(name&&name===myName()&&S.avatar)||'';
+const ava=name=>{const u=photoOf(name);return u?'<span class="ava photo" style="background-image:url(&quot;'+esc(u)+'&quot;)"></span>':'<span class="ava" style="--h:'+hue(name)+'">'+esc(ini(name))+'</span>';};
 
 /* ---------- logowanie ---------- */
 const LOGO='<svg class="logo" viewBox="0 0 60 60" aria-hidden="true"><rect x="4" y="10" width="52" height="46" rx="10" fill="#fff"/><path d="M4 20a10 10 0 0 1 10-10h32a10 10 0 0 1 10 10v5H4z" fill="#FFB511"/><rect x="16" y="3" width="6" height="14" rx="3" fill="#fff"/><rect x="38" y="3" width="6" height="14" rx="3" fill="#fff"/><g fill="#C9CDE0"><rect x="12" y="32" width="8" height="7" rx="2"/><rect x="26" y="32" width="8" height="7" rx="2"/><rect x="12" y="43" width="8" height="7" rx="2"/><rect x="26" y="43" width="8" height="7" rx="2"/></g><rect x="40" y="32" width="8" height="7" rx="2" fill="#2175D9"/></svg>';
@@ -118,7 +119,7 @@ function drawLogin(msg){
    buzz(10);start();})
    .catch(err=>{if(!$('lBtn'))return;b.disabled=false;b.textContent='Zaloguj się';$('lErr').textContent=netErr(err)?'Brak internetu albo serwer nie odpowiada.':err.message;});};
 }
-function logout(expired){closeSheet();if(MUS())MUS().reset();['token','me','months','syncedAt','bdays','beta','myAvatar'].forEach(store.del);Object.assign(S,{avatar:'',token:'',me:'',months:{},syncedAt:'',bdays:[],beta:false});drawLogin(expired?'Sesja wygasła — zaloguj się ponownie.':'');}
+function logout(expired){closeSheet();if(MUS())MUS().reset();['token','me','months','syncedAt','bdays','beta','myAvatar','avatars','admin'].forEach(store.del);Object.assign(S,{avatar:'',avatars:{},admin:false,token:'',me:'',months:{},syncedAt:'',bdays:[],beta:false});drawLogin(expired?'Sesja wygasła — zaloguj się ponownie.':'');}
 // tylko własne zdjęcie z huba; adres musi być https albo data:image (nie wstawiamy nic innego do CSS)
 const safeImg=u=>{u=String(u||'');return /^(https:\/\/|data:image\/)[^"'()\s<>]+$/.test(u)?u:'';};
 const buzz=n=>{try{if(navigator.vibrate)navigator.vibrate(n);}catch(e){}};
@@ -129,7 +130,7 @@ function load(key,quiet){
  if(!quiet){S.busy=true;spinRefresh(true);}
  return api({action:'schedule',token:S.token,month:key||'',hash:known&&known.hash||''}).then(r=>{
   const d=r.data||{};let data;
-  S.me=r.me||S.me;if(r.avatar!==undefined){const a=safeImg(r.avatar);if(a!==S.avatar){S.avatar=a;store.set('myAvatar',a);}}if(typeof r.game==='boolean'&&r.game!==S.beta){S.beta=r.game;store.set('beta',S.beta);drawTabs();if(!S.beta&&S.tab==='muzyka'){S.tab='dzis';if(MUS())MUS().reset();}}
+  S.me=r.me||S.me;if(r.avatars&&typeof r.avatars==='object'){const o={};Object.keys(r.avatars).forEach(k=>{const u=safeImg(r.avatars[k]);if(u)o[k]=u;});S.avatars=o;store.set('avatars',o);}if(r.avatar!==undefined){const a=safeImg(r.avatar);if(a!==S.avatar){S.avatar=a;store.set('myAvatar',a);}}if(typeof r.game==='boolean'&&r.game!==S.beta){S.beta=r.game;store.set('beta',S.beta);drawTabs();if(!acc()&&S.tab==='muzyka'){S.tab='dzis';if(MUS())MUS().reset();}}checkAdmin();
   if(d.same&&S.months[d.key])data=S.months[d.key];else{data=privatize(d,S.me);S.months[d.key]=data;}
   S.key=data.key;if(Array.isArray(r.birthdays)){S.bdays=r.birthdays;store.set('bdays',S.bdays);}
   S.offline=false;S.syncedAt=new Date().toISOString();
@@ -193,10 +194,15 @@ function bindNote(n,iso){let tm=0;const key=nKey(),put=()=>{clearTimeout(tm);if(
 /* ---------- powłoka ---------- */
 const TABS_ALL=[['dzis','Dziś','home'],['plan','Planer','plan'],['grafik','Grafik','cal'],['muzyka','Muzyka','music'],['liczby','Liczby','chart']];
 // Muzyka tylko dla roli Beta Tester (Operation Hub); serwer muzyki sprawdza to samo niezależnie
-const tabsNow=()=>TABS_ALL.filter(t=>t[0]!=='muzyka'||S.beta);
-const routes=()=>['dzis','plan','grafik','liczby','konto'].concat(S.beta?['muzyka']:[]);
+// dostęp do funkcji beta: rola Beta Tester w hubie albo administrator (lista ADMINS na serwerze muzyki)
+const acc=()=>S.beta||S.admin;
+let adminAsked=0;
+function checkAdmin(){const url=(window.SZZ1_CONFIG||{}).MUSIC_API_URL;if(DEMO||!S.token||!url||Date.now()-adminAsked<6e5)return;adminAsked=Date.now();
+ fetch(url,{method:'POST',body:JSON.stringify({action:'me',token:S.token}),redirect:'follow',cache:'no-store'}).then(r=>r.json()).then(j=>{if(!j||!j.ok)return;const a=j.admin===true;if(a!==S.admin){S.admin=a;store.set('admin',a);drawTabs();if(acc()&&MUS())MUS().boot&&MUS().boot();if(!acc()&&S.tab==='muzyka'){S.tab='dzis';render();}}}).catch(()=>{});}
+const tabsNow=()=>TABS_ALL.filter(t=>t[0]!=='muzyka'||acc());
+const routes=()=>['dzis','plan','grafik','liczby','konto'].concat(acc()?['muzyka']:[]);
 /* most dla modułu Muzyka (music.js) */
-window.SZZ1={demo:DEMO,beta:()=>S.beta,tab:()=>S.tab,token:()=>S.token,esc:esc,toast:(m,a)=>toast(m,a),buzz:n=>buzz(n),rerender:(tab,fresh)=>{if(S.tab!==tab)return;if(fresh)lastTab='';render();}};
+window.SZZ1={demo:DEMO,beta:()=>acc(),admin:()=>S.admin,tab:()=>S.tab,token:()=>S.token,esc:esc,toast:(m,a)=>toast(m,a),buzz:n=>buzz(n),rerender:(tab,fresh)=>{if(S.tab!==tab)return;if(fresh)lastTab='';render();}};
 const MUS=()=>window.SZZ1M;
 let started=false,lastTab='';
 function start(){
@@ -228,7 +234,7 @@ function render(){
  // odświeżenie w tle nie może skasować tekstu, który ktoś właśnie wpisuje
  const same=lastTab===S.tab,keep={};let foc='';
  if(same){m.querySelectorAll('input[id],textarea[id]').forEach(e=>{if(e.type!=='checkbox'&&e.type!=='date')keep[e.id]=e.value;});if(document.activeElement&&m.contains(document.activeElement))foc=document.activeElement.id;}
- if(S.tab==='muzyka'&&!S.beta)S.tab='dzis';
+ if(S.tab==='muzyka'&&!acc())S.tab='dzis';
  const v=(S.tab==='muzyka'&&MUS()?MUS().view:({dzis:vToday,plan:vPlan,grafik:vGrafik,liczby:vStats,konto:vAccount}[S.tab]||vToday))();
  m.innerHTML='<div class="page'+(same?'':' enter')+'">'+(v.head?'<div class="ph">'+v.head+'</div>':'')+(S.offline?'<div class="offline">'+ic('off')+'<span>Brak internetu. Grafik zapisany o '+esc(timeOf(S.syncedAt))+'.</span></div>':'')+v.body+'</div>';
  Object.keys(keep).forEach(id=>{const e=$(id);if(e&&keep[id])e.value=keep[id];});

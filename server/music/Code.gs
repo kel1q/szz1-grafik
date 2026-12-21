@@ -13,7 +13,7 @@
  * Po wklejeniu kodu: uruchom setup() raz, potem Wdróż → Nowe wdrożenie → Aplikacja internetowa
  * (Wykonaj jako: Ja, Dostęp: Każdy).
  */
-var MUSIC_VERSION = '1.2.1';
+var MUSIC_VERSION = '1.3.0';
 var MAX_BYTES = 20 * 1024 * 1024;      // limit pobierania plików przez boty Telegrama
 var USER_QUOTA_MB = 1500;               // na osobę
 var DEFAULTS = {
@@ -78,20 +78,27 @@ function versionOf_(title) {
 }
 
 /* ---------- logowanie przez token grafiku ---------- */
-function whoIs_(token) {
+// ADMINS (Script Property): imiona z grafiku oddzielone przecinkiem — administrator ma muzykę bez roli Beta Tester
+function norm_(x) { return String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l').trim(); }
+function isAdmin_(me) { var n = norm_(me); return !!n && prop_('ADMINS').split(',').map(norm_).indexOf(n) >= 0; }
+function who_(token) {
   if (!token) throw new Error('AUTH: brak tokenu');
-  var c = CacheService.getScriptCache(), key = 'who2:' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, token));
-  var hit = c.get(key), h = null; try { h = hit ? JSON.parse(hit) : null; } catch (e) { h = null; }   // stary wpis z v1.1 był zwykłym tekstem
-  if (h && typeof h === 'object') { if (!h.beta) throw new Error('BETA: Muzyka jest dostępna tylko dla roli Beta Tester w Operation Hub.'); return h.me; }
+  var c = CacheService.getScriptCache(), key = 'who3:' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, token));
+  var hit = c.get(key), h = null; try { h = hit ? JSON.parse(hit) : null; } catch (e) { h = null; }
+  if (h && typeof h === 'object' && 'admin' in h) return h;
   var r = UrlFetchApp.fetch(prop_('GRAFIK_API'), {method: 'post', payload: JSON.stringify({action: 'schedule', token: token, month: '', hash: 'x'}),
     contentType: 'text/plain', muteHttpExceptions: true, followRedirects: true});
   var j = {}; try { j = JSON.parse(r.getContentText()); } catch (e) {}
   if (!j.ok) throw new Error('AUTH: sesja grafiku wygasła');
-  var beta = j.game === true;   // API grafiku zwraca „game: true” tylko dla roli Beta Tester w Operation Hub
-  c.put(key, JSON.stringify({me: j.me || '', beta: beta}), 600);
-  if (!beta) throw new Error('BETA: Muzyka jest dostępna tylko dla roli Beta Tester w Operation Hub.');
-  if (!j.me) throw new Error('Ustaw w hubie „Ty w grafiku zespołu”, żeby używać muzyki.');
-  return j.me;
+  h = {me: j.me || '', beta: j.game === true, admin: isAdmin_(j.me)};   // „game: true” = rola Beta Tester w Operation Hub
+  c.put(key, JSON.stringify(h), 600);
+  return h;
+}
+function whoIs_(token) {
+  var h = who_(token);
+  if (!h.beta && !h.admin) throw new Error('BETA: Muzyka jest dostępna tylko dla roli Beta Tester w Operation Hub.');
+  if (!h.me) throw new Error('Ustaw w hubie „Ty w grafiku zespołu”, żeby używać muzyki.');
+  return h.me;
 }
 function rate_(uid, n) {
   var c = CacheService.getScriptCache(), k = 'rl:' + uid + ':' + Math.floor(Date.now() / 60000), v = Number(c.get(k) || 0) + 1;
@@ -106,6 +113,7 @@ function doPost(e) {
   var b = {};
   try { b = JSON.parse((e && e.postData && e.postData.contents) || '{}'); } catch (x) { return out_({ok: false, error: 'Zły format zapytania.'}); }
   try {
+    if (b.action === 'me') { var h = who_(b.token); return out_({ok: true, beta: h.beta, admin: h.admin}); }
     var me = whoIs_(b.token), uid = userKey_(me);
     rate_(uid, b.action === 'audio' ? 60 : 200);
     return out_(handle_(b, me, uid));
