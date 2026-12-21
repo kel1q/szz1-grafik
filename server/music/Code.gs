@@ -13,7 +13,7 @@
  * Po wklejeniu kodu: uruchom setup() raz, potem Wdróż → Nowe wdrożenie → Aplikacja internetowa
  * (Wykonaj jako: Ja, Dostęp: Każdy).
  */
-var MUSIC_VERSION = '1.2.0';
+var MUSIC_VERSION = '1.2.1';
 var MAX_BYTES = 20 * 1024 * 1024;      // limit pobierania plików przez boty Telegrama
 var USER_QUOTA_MB = 1500;               // na osobę
 var DEFAULTS = {
@@ -80,8 +80,9 @@ function versionOf_(title) {
 /* ---------- logowanie przez token grafiku ---------- */
 function whoIs_(token) {
   if (!token) throw new Error('AUTH: brak tokenu');
-  var c = CacheService.getScriptCache(), key = 'who:' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, token));
-  var hit = c.get(key); if (hit) { var h = JSON.parse(hit); if (!h.beta) throw new Error('BETA: Muzyka jest dostępna tylko dla roli Beta Tester w Operation Hub.'); return h.me; }
+  var c = CacheService.getScriptCache(), key = 'who2:' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, token));
+  var hit = c.get(key), h = null; try { h = hit ? JSON.parse(hit) : null; } catch (e) { h = null; }   // stary wpis z v1.1 był zwykłym tekstem
+  if (h && typeof h === 'object') { if (!h.beta) throw new Error('BETA: Muzyka jest dostępna tylko dla roli Beta Tester w Operation Hub.'); return h.me; }
   var r = UrlFetchApp.fetch(prop_('GRAFIK_API'), {method: 'post', payload: JSON.stringify({action: 'schedule', token: token, month: '', hash: 'x'}),
     contentType: 'text/plain', muteHttpExceptions: true, followRedirects: true});
   var j = {}; try { j = JSON.parse(r.getContentText()); } catch (e) {}
