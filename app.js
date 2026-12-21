@@ -5,7 +5,7 @@
    Zadania i notatki są tylko na telefonie (localStorage), osobno dla każdego loginu. */
 const CFG=window.SZZ1_CONFIG||{};
 const DEMO=!CFG.API_URL||/[?&]demo\b/.test(location.search);
-const VERSION='5.1.1';
+const VERSION='5.2.0';
 const $=id=>document.getElementById(id);
 const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store={get(k,d){try{const v=localStorage.getItem('szz1.'+k);return v==null?d:JSON.parse(v);}catch(e){return d;}},
@@ -133,7 +133,7 @@ function load(key,quiet,bg){
   const d=r.data||{};let data;
   S.me=r.me||S.me;if(r.avatars&&typeof r.avatars==='object'){const o={};Object.keys(r.avatars).forEach(k=>{const u=safeImg(r.avatars[k]);if(u)o[k]=u;});S.avatars=o;store.set('avatars',o);}if(r.avatar!==undefined){const a=safeImg(r.avatar);if(a!==S.avatar){S.avatar=a;store.set('myAvatar',a);}}
   if(d.same&&S.months[d.key])data=S.months[d.key];else{data=privatize(d,S.me);S.months[d.key]=data;}
-  if(!bg)S.key=data.key;if(Array.isArray(r.birthdays)){S.bdays=r.birthdays;store.set('bdays',S.bdays);}
+  if(!bg)S.key=data.key;if(Array.isArray(r.birthdays)){S.bdays=r.birthdays;store.set('bdays',S.bdays);}else if(!bg)loadBdays();
   S.offline=false;S.syncedAt=new Date().toISOString();
   const ks=Object.keys(S.months).sort();while(ks.length>4){delete S.months[ks.shift()];}
   store.set('months',S.months);store.set('me',S.me);store.set('syncedAt',S.syncedAt);
@@ -143,6 +143,12 @@ function load(key,quiet,bg){
   else{toast(e.message);render();}});
 }
 const cur=()=>S.months[S.key]||null;
+/* urodziny: osobny mały serwer (dat nie ma w publicznym kodzie); pytamy najwyżej raz na 6 godzin */
+let bdAt=0;
+function loadBdays(){const url=CFG.BDAY_URL;if(DEMO||!url||!S.token||Date.now()-bdAt<216e5)return;bdAt=Date.now();
+ fetch(url,{method:'POST',body:JSON.stringify({token:S.token}),redirect:'follow',cache:'no-store'}).then(r=>r.json()).then(j=>{
+  if(!j||!j.ok||!Array.isArray(j.birthdays))return;const n=j.birthdays.filter(x=>x&&x.name&&/^\d\d-\d\d$/.test(x.date)).map(x=>({name:String(x.name),date:x.date}));
+  if(JSON.stringify(n)!==JSON.stringify(S.bdays)){S.bdays=n;store.set('bdays',n);render();}}).catch(()=>{bdAt=0;});}
 /* sąsiedni miesiąc pobieramy w tle — planer, panel dnia i „Kto pracuje” działają też na przełomie miesięcy */
 const pf={};
 function monthList(){const k=Object.keys(S.months);for(const x of k){const ms=S.months[x]&&S.months[x].months;if(ms&&ms.length)return ms.map(m=>m.key);}return [];}
