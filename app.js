@@ -5,7 +5,7 @@
    Zadania i notatki są tylko na telefonie (localStorage), osobno dla każdego loginu. */
 const CFG=window.SZZ1_CONFIG||{};
 const DEMO=!CFG.API_URL||/[?&]demo\b/.test(location.search);
-const VERSION='4.2.0';
+const VERSION='4.2.1';
 const $=id=>document.getElementById(id);
 const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store={get(k,d){try{const v=localStorage.getItem('szz1.'+k);return v==null?d:JSON.parse(v);}catch(e){return d;}},
@@ -234,7 +234,7 @@ function render(){
  // odświeżenie w tle nie może skasować tekstu, który ktoś właśnie wpisuje
  const same=lastTab===S.tab,keep={};let foc='';
  if(same){m.querySelectorAll('input[id],textarea[id]').forEach(e=>{if(e.type!=='checkbox'&&e.type!=='date')keep[e.id]=e.value;});if(document.activeElement&&m.contains(document.activeElement))foc=document.activeElement.id;}
- if(S.tab==='muzyka'&&!acc())S.tab='dzis';
+ if(S.tab==='muzyka'&&!acc())S.tab='dzis';if(location.hash.slice(1)!==S.tab)history.replaceState(null,'','#'+S.tab);
  const v=(S.tab==='muzyka'&&MUS()?MUS().view:({dzis:vToday,plan:vPlan,grafik:vGrafik,liczby:vStats,konto:vAccount}[S.tab]||vToday))();
  m.innerHTML='<div class="page'+(same?'':' enter')+'">'+(v.head?'<div class="ph">'+v.head+'</div>':'')+(S.offline?'<div class="offline">'+ic('off')+'<span>Brak internetu. Grafik zapisany o '+esc(timeOf(S.syncedAt))+'.</span></div>':'')+v.body+'</div>';
  Object.keys(keep).forEach(id=>{const e=$(id);if(e&&keep[id])e.value=keep[id];});
