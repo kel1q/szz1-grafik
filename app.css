@@ -626,3 +626,7 @@ html,body{overscroll-behavior:none}
 .up-x{flex:1;min-width:0;display:flex;align-items:center;gap:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:16px}
 .up-x .st{width:14px;height:14px;color:var(--orange);fill:var(--orange)}
 .up-r small{font-size:14px;color:var(--ink3)}
+
+.mini{touch-action:pan-x;transition:transform .2s ease,opacity .2s}
+.mini.drag{transition:none}
+.mini::before{content:"";position:absolute;top:4px;left:50%;width:32px;height:4px;margin-left:-16px;border-radius:2px;background:var(--ink4,rgba(128,128,128,.35))}

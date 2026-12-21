@@ -116,7 +116,16 @@ function mini(){
  el.innerHTML='<div class="mini-p"><i id="miniBar"></i></div><button class="mini-open" id="miniOpen" aria-label="Otwórz odtwarzacz">'+art(t,'sm')+'<span class="mini-t"><b>'+H().esc(t.title)+'</b><small>'+(isExt(t.id)?'<i class="pv">30 s</i>':'')+H().esc(t.artist||'—')+'</small></span></button>'+
   (isExt(t.id)?'':'<button class="mini-b'+(isFav(t.id)?' on':'')+'" id="miniFav" aria-label="Ulubione">'+ic('heart')+'</button>')+'<button class="mini-b big" id="miniPlay" aria-label="'+(P.playing?'Pauza':'Graj')+'">'+(P.loadingId===t.id?'<span class="spin"></span>':ic(P.playing?'pause':'play'))+'</button><button class="mini-b" id="miniNext" aria-label="Następny">'+ic('next')+'</button>';
  $('miniOpen').onclick=openFull;$('miniPlay').onclick=()=>{if(P.engine==='yt'&&eng.paused()){openFull();eng.play();}else toggle();};$('miniNext').onclick=()=>next(false);if($('miniFav'))$('miniFav').onclick=()=>fav(t.id);
- progress();}
+ swipeMini(el);progress();}
+// mini odtwarzacz: w dół = zatrzymaj i schowaj, w górę = pełny ekran
+function swipeMini(el){if(el.dataset.sw)return;el.dataset.sw=1;let y0=null,x0=0,dy=0;
+ el.addEventListener('touchstart',e=>{y0=e.touches[0].clientY;x0=e.touches[0].clientX;dy=0;},{passive:true});
+ el.addEventListener('touchmove',e=>{if(y0==null)return;dy=e.touches[0].clientY-y0;if(Math.abs(dy)>8&&Math.abs(dy)>Math.abs(e.touches[0].clientX-x0)){el.classList.add('drag');el.style.transform='translateY('+(dy>0?dy:dy/3)+'px)';el.style.opacity=dy>0?Math.max(.2,1-dy/140):1;}},{passive:true});
+ const end=()=>{if(y0==null)return;y0=null;el.classList.remove('drag');
+  if(dy>60){el.style.transition='transform .25s ease,opacity .25s';el.style.transform='translateY(120%)';el.style.opacity=0;setTimeout(stopAll,230);H().buzz(8);}
+  else{el.style.transform='';el.style.opacity='';if(dy<-40)openFull();}};
+ el.addEventListener('touchend',end);el.addEventListener('touchcancel',end);}
+function stopAll(){try{eng.pause();}catch(e){}audio.pause();audio.removeAttribute('src');const b=$('ytBox');if(b)b.style.display='none';P.playing=false;P.ids=[];P.order=[];P.i=-1;try{localStorage.removeItem('szz1m.q');}catch(e){}closeFull(false);mini();H().rerender('muzyka');}
 function progress(){const d=eng.d()||(tr(curId())||{}).duration||0,p=d?eng.t()/d*100:0;const b=$('miniBar');if(b)b.style.width=p+'%';
  const s=$('fpSeek');if(s&&!s.dataset.drag){s.max=Math.round(d)||1;s.value=Math.round(eng.t());s.style.setProperty('--p',p+'%');}
  const a=$('fpCur');if(a)a.textContent=fmt(eng.t());const z=$('fpDur');if(z)z.textContent=fmt(d);}

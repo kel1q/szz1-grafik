@@ -2,7 +2,7 @@
    Pliki aplikacji działają offline; sam grafik trzyma strona (ostatnie dane z godziną).
    Przy KAŻDYM wydaniu zmień VERSION tutaj oraz ?v= w index.html — wtedy telefony pobiorą nowe pliki.
    v2.1: nowa wersja przejmuje aplikację od razu (skipWaiting + clients.claim), strona pokazuje baner „Jest nowa wersja — Odśwież”. */
-const V = '4.2.1';
+const V = '4.3.0';
 const VERSION = 'szz1-grafik-v' + V;
 const CORE = ['./index.html', './config.js', './app.css?v=' + V, './app.js?v=' + V, './music.js?v=' + V];
 const EXTRA = ['./manifest.webmanifest', './icons/icon.svg', './icons/icon-180.png', './icons/icon-192.png'];
