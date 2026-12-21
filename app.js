@@ -5,7 +5,7 @@
    Zadania i notatki są tylko na telefonie (localStorage), osobno dla każdego loginu. */
 const CFG=window.SZZ1_CONFIG||{};
 const DEMO=!CFG.API_URL||/[?&]demo\b/.test(location.search);
-const VERSION='3.2.0';
+const VERSION='3.2.1';
 const $=id=>document.getElementById(id);
 const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store={get(k,d){try{const v=localStorage.getItem('szz1.'+k);return v==null?d:JSON.parse(v);}catch(e){return d;}},
@@ -192,7 +192,7 @@ function bindNote(n,iso){let tm=0;const key=nKey(),put=()=>{clearTimeout(tm);if(
 const TABS=[['dzis','Dziś','home'],['plan','Planer','plan'],['grafik','Grafik','cal'],['muzyka','Muzyka','music'],['liczby','Liczby','chart']];
 const ROUTES=['dzis','plan','grafik','muzyka','liczby','konto'];
 /* most dla modułu Muzyka (music.js) */
-window.SZZ1={demo:DEMO,token:()=>S.token,esc:esc,toast:(m,a)=>toast(m,a),buzz:n=>buzz(n),rerender:(tab,fresh)=>{if(S.tab!==tab)return;if(fresh)lastTab='';render();}};
+window.SZZ1={demo:DEMO,tab:()=>S.tab,token:()=>S.token,esc:esc,toast:(m,a)=>toast(m,a),buzz:n=>buzz(n),rerender:(tab,fresh)=>{if(S.tab!==tab)return;if(fresh)lastTab='';render();}};
 const MUS=()=>window.SZZ1M;
 let started=false,lastTab='';
 function start(){
@@ -202,7 +202,7 @@ function start(){
   '<main id="main"></main><nav class="tabs" id="tabsNav" aria-label="Menu"><div class="tabs-in">'+
   TABS.map(t=>'<button class="tab" data-tab="'+t[0]+'">'+ic(t[2])+'<span>'+t[1]+'</span></button>').join('')+'</div></nav>';
  $('tabsNav').querySelectorAll('.tab').forEach(b=>b.onclick=()=>{buzz(5);go(b.dataset.tab);});
- $('tRef').onclick=()=>load(S.key);$('tHome').onclick=home;$('tMe').onclick=()=>go('konto');
+ $('tRef').onclick=()=>{if(S.tab==='muzyka'&&MUS())MUS().refresh();else load(S.key);};$('tHome').onclick=home;$('tMe').onclick=()=>go('konto');
  const h=location.hash.slice(1);S.tab=ROUTES.includes(h)?h:'dzis';history.replaceState(null,'','#'+S.tab);
  const k=keyOf(todayIso());S.key=S.months[k]?k:(Object.keys(S.months).sort().pop()||'');
  render();load(k);if(MUS())MUS().boot();

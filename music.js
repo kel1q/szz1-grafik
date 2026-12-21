@@ -30,7 +30,7 @@ function api(body){
   .then(j=>{if(!j||!j.ok)throw new Error((j&&j.error||'Błąd serwera muzyki.').replace(/^AUTH:\s*/,''));return j;});}
 function load(quiet){
  if(M.loading)return;M.loading=true;if(!quiet)M.err='';
- return api({action:'lib'}).then(r=>{M.lib=r;M.err='';store.set('lib',{tracks:r.tracks,fav:r.fav,playlists:r.playlists,history:r.history,bot:r.bot,telegram:r.telegram,usedMb:r.usedMb,quotaMb:r.quotaMb});})
+ return api({action:'lib'}).then(r=>{if(r.telegram)M.link=null;M.lib=r;M.err='';store.set('lib',{tracks:r.tracks,fav:r.fav,playlists:r.playlists,history:r.history,bot:r.bot,telegram:r.telegram,usedMb:r.usedMb,quotaMb:r.quotaMb});})
   .catch(e=>{M.err=e.message;if(!M.lib){const c=store.get('lib',null);if(c)M.lib=c;}})
   .finally(()=>{M.loading=false;H().rerender('muzyka');});}
 
@@ -222,7 +222,11 @@ function bind(m){
  if(q('[data-clearq]'))q('[data-clearq]').onclick=()=>{M.q='';H().rerender('muzyka');};
  const so=q('#mSort');if(so)so.onchange=()=>{M.sort=so.value;store.set('sort',M.sort);H().rerender('muzyka');};
 }
-function enter(){if(M.lib&&!M.loading)load(true);}
+function enter(){if(!M.loading)load(true);}
+function refresh(){if(M.loading)return;const b=document.getElementById('tRef');if(b)b.classList.add('spinning');Promise.resolve(load(true)).finally(()=>{if(b)b.classList.remove('spinning');});}
+// nowe utwory z bota pojawiają się same: odświeżanie co 20 s, gdy zakładka Muzyka jest otwarta, i po powrocie do aplikacji
+setInterval(()=>{if(document.visibilityState==='visible'&&H()&&H().token()&&H().tab()==='muzyka'&&!document.getElementById('fp'))load(true);},20000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&H()&&H().token()&&H().tab()==='muzyka')load(true);});
 function reset(){audio.pause();audio.removeAttribute('src');P.ids=[];P.i=-1;M.lib=null;M.link=null;Object.keys(urls).forEach(k=>{URL.revokeObjectURL(urls[k]);delete urls[k];});mini();closeFull(false);
  try{localStorage.removeItem('szz1m.lib');localStorage.removeItem('szz1m.q');}catch(e){}caches.delete(CN).catch(()=>{});}
 function boot(){const c=store.get('lib',null);if(c&&!M.lib){M.lib=c;restore();}}
@@ -248,7 +252,7 @@ function tone(n){const sr=22050,sec=12,len=sr*sec,buf=new ArrayBuffer(44+len*2),
  for(let i=0;i<len;i++){const t=i/sr,beat=(t*2)%1,env=Math.exp(-beat*3)*.5+.15,fade=Math.min(1,t*2,(sec-t)*2);let s=0;ch.forEach((r,k)=>{s+=Math.sin(2*Math.PI*base*r*(1+((Math.floor(t/1.5)%4)===2?.125:0))*t)*(k?0.18:0.3);});v.setInt16(44+i*2,Math.max(-1,Math.min(1,s*env*fade))*30000,true);}
  return new Blob([buf],{type:'audio/wav'});}
 
-window.SZZ1M={view,bind,enter,reset,boot,mini};
+window.SZZ1M={view,bind,enter,reset,boot,mini,refresh};
 // app.js startuje przed tym plikiem — dociągamy stan, jeśli ktoś jest już zalogowany
 if(window.SZZ1&&window.SZZ1.token()){boot();window.SZZ1.rerender('muzyka',true);}
 })();
