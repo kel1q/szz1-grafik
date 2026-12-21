@@ -5,7 +5,7 @@
    Zadania i notatki są tylko na telefonie (localStorage), osobno dla każdego loginu. */
 const CFG=window.SZZ1_CONFIG||{};
 const DEMO=!CFG.API_URL||/[?&]demo\b/.test(location.search);
-const VERSION='4.0.0';
+const VERSION='4.1.0';
 const $=id=>document.getElementById(id);
 const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store={get(k,d){try{const v=localStorage.getItem('szz1.'+k);return v==null?d:JSON.parse(v);}catch(e){return d;}},
@@ -41,6 +41,7 @@ const ORD=Object.keys(DESC),sorted=u=>Object.values(u).sort((a,b)=>(ORD.indexOf(
 const hue=s=>{let h=0;for(const ch of String(s))h=(h*37+ch.charCodeAt(0))%360;return h;};
 const ini=n=>String(n||'').split(/[\s._-]+/).filter(Boolean).slice(0,2).map(x=>x[0]).join('').toUpperCase()||'?';
 const DOW=['Nd','Pn','Wt','Śr','Cz','Pt','So'],DOWL=['niedziela','poniedziałek','wtorek','środa','czwartek','piątek','sobota'];
+const MONN=['styczeń','luty','marzec','kwiecień','maj','czerwiec','lipiec','sierpień','wrzesień','październik','listopad','grudzień'];
 const MON=['stycznia','lutego','marca','kwietnia','maja','czerwca','lipca','sierpnia','września','października','listopada','grudnia'];
 const pad=n=>String(n).padStart(2,'0');
 const isoOf=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
@@ -57,7 +58,7 @@ const pl=(n,a,b,c)=>n+' '+(n===1?a:(n%10>=2&&n%10<=4&&(n%100<10||n%100>=20))?b:c
 const cap=s=>String(s).replace(/^./,x=>x.toUpperCase());
 
 /* ---------- stan ---------- */
-const S={token:store.get('token',''),login:store.get('login',''),me:store.get('me',''),beta:store.get('beta',false),
+const S={avatar:store.get('myAvatar',''),token:store.get('token',''),login:store.get('login',''),me:store.get('me',''),beta:store.get('beta',false),
  months:store.get('months',{}),key:'',tab:'dzis',busy:false,offline:false,syncedAt:store.get('syncedAt',''),
  gview:store.get('gview','me'),bdays:store.get('bdays',[]),whoDay:'tod',week:0,pfilter:store.get('pfilter','all'),qaDate:''};
 const myName=()=>S.me||store.get('localMe','');
@@ -117,7 +118,9 @@ function drawLogin(msg){
    buzz(10);start();})
    .catch(err=>{if(!$('lBtn'))return;b.disabled=false;b.textContent='Zaloguj się';$('lErr').textContent=netErr(err)?'Brak internetu albo serwer nie odpowiada.':err.message;});};
 }
-function logout(expired){closeSheet();if(MUS())MUS().reset();['token','me','months','syncedAt','bdays','beta'].forEach(store.del);Object.assign(S,{token:'',me:'',months:{},syncedAt:'',bdays:[],beta:false});drawLogin(expired?'Sesja wygasła — zaloguj się ponownie.':'');}
+function logout(expired){closeSheet();if(MUS())MUS().reset();['token','me','months','syncedAt','bdays','beta','myAvatar'].forEach(store.del);Object.assign(S,{avatar:'',token:'',me:'',months:{},syncedAt:'',bdays:[],beta:false});drawLogin(expired?'Sesja wygasła — zaloguj się ponownie.':'');}
+// tylko własne zdjęcie z huba; adres musi być https albo data:image (nie wstawiamy nic innego do CSS)
+const safeImg=u=>{u=String(u||'');return /^(https:\/\/|data:image\/)[^"'()\s<>]+$/.test(u)?u:'';};
 const buzz=n=>{try{if(navigator.vibrate)navigator.vibrate(n);}catch(e){}};
 
 /* ---------- dane ---------- */
@@ -126,7 +129,7 @@ function load(key,quiet){
  if(!quiet){S.busy=true;spinRefresh(true);}
  return api({action:'schedule',token:S.token,month:key||'',hash:known&&known.hash||''}).then(r=>{
   const d=r.data||{};let data;
-  S.me=r.me||S.me;if(typeof r.game==='boolean'&&r.game!==S.beta){S.beta=r.game;store.set('beta',S.beta);drawTabs();if(!S.beta&&S.tab==='muzyka'){S.tab='dzis';if(MUS())MUS().reset();}}
+  S.me=r.me||S.me;if(r.avatar!==undefined){const a=safeImg(r.avatar);if(a!==S.avatar){S.avatar=a;store.set('myAvatar',a);}}if(typeof r.game==='boolean'&&r.game!==S.beta){S.beta=r.game;store.set('beta',S.beta);drawTabs();if(!S.beta&&S.tab==='muzyka'){S.tab='dzis';if(MUS())MUS().reset();}}
   if(d.same&&S.months[d.key])data=S.months[d.key];else{data=privatize(d,S.me);S.months[d.key]=data;}
   S.key=data.key;if(Array.isArray(r.birthdays)){S.bdays=r.birthdays;store.set('bdays',S.bdays);}
   S.offline=false;S.syncedAt=new Date().toISOString();
@@ -182,7 +185,6 @@ function bindTasks(root,after){
    const iso=(dd&&dd.value)||f.dataset.iso||todayIso(),d=notesDay(iso);
    d.t.push({id:uid(),x:x,h:f.querySelector('.add-t').value||'',p:p.getAttribute('aria-pressed')==='true'?1:0});notesSave(iso,d);buzz(6);
    i.value='';f.querySelector('.add-t').value='';
-   if(f.id==='qa'){S.qaDate=iso;S.week=Math.floor((dOf(iso)-dOf(todayIso()))/6048e5);toast('Dodano: '+relD(iso)+'.');}
    after(true);};});
 }
 function bindNote(n,iso){let tm=0;const key=nKey(),put=()=>{clearTimeout(tm);if(nKey()!==key)return;const d=notesDay(iso),v=n.value.trim();if(d.n!==v){d.n=v;notesSave(iso,d);}};
@@ -214,13 +216,13 @@ function drawTabs(){const n=$('tabsNav');if(!n)return;const T=tabsNow();n.innerH
 function markTab(){document.querySelectorAll('.tab').forEach(b=>{const on=b.dataset.tab===S.tab;b.classList.toggle('on',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
  const m=$('tMe');if(m)m.classList.toggle('on',S.tab==='konto');}
 function home(){const k=keyOf(todayIso());closeSheet(false);S.tab='dzis';if(S.months[k])S.key=k;history.replaceState(null,'','#dzis');render();window.scrollTo(0,0);}
-function go(t){if(t==='dzis'&&S.tab!=='dzis'){home();return;}if(S.tab===t){window.scrollTo({top:0,behavior:'smooth'});return;}closeSheet(false);S.tab=t;if(t==='plan')S.week=0;history.replaceState(null,'','#'+t);window.scrollTo(0,0);render();}
+function go(t){if(t==='dzis'&&S.tab!=='dzis'){home();return;}if(S.tab===t){window.scrollTo({top:0,behavior:'smooth'});return;}closeSheet(false);S.tab=t;if(t==='plan'){S.week=0;S.pday=todayIso();}history.replaceState(null,'','#'+t);window.scrollTo(0,0);render();}
 window.addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(S.token&&routes().includes(h)&&h!==S.tab){S.tab=h;render();}});
 function spinRefresh(on){const b=$('tRef');if(b)b.classList.toggle('spinning',!!on);}
 function render(){
  const m=$('main');if(!m)return;
  markTab();
- const me=myName();$('tMe').textContent=ini(me||S.login);$('tMe').style.setProperty('--h',hue(me||S.login));
+ const me=myName(),mb=$('tMe');mb.textContent=S.avatar?'':ini(me||S.login);mb.style.setProperty('--h',hue(me||S.login));mb.style.backgroundImage=S.avatar?'url("'+S.avatar+'")':'';mb.classList.toggle('photo',!!S.avatar);
  $('tTitle').textContent=({dzis:'Dziś',plan:'Planer',grafik:'Grafik',muzyka:'Muzyka',liczby:'Liczby',konto:'Konto'})[S.tab]||'';
  const rb=$('tRef');rb.classList.toggle('off',!!S.offline);rb.title=S.offline?'Offline · dane z '+timeOf(S.syncedAt):(S.syncedAt?'Zaktualizowano '+timeOf(S.syncedAt):'');
  // odświeżenie w tle nie może skasować tekstu, który ktoś właśnie wpisuje
@@ -315,24 +317,29 @@ function bdayAll(){const nx=bdNext();if(!nx.length)return '';
 
 /* ---------- Planer ---------- */
 function vPlan(){
- const t=todayIso(),mon=addDays(t,S.week*7),sun=addDays(mon,6),dm=dOf(mon),ds=dOf(sun);
- const range=dm.getMonth()===ds.getMonth()?dm.getDate()+'–'+ds.getDate()+' '+MON[ds.getMonth()]:dm.getDate()+' '+MON[dm.getMonth()].slice(0,3)+' – '+ds.getDate()+' '+MON[ds.getMonth()].slice(0,3);
- const wl=S.week===0?'Najbliższe 7 dni':S.week>0?'Za '+S.week+' tydz.':'Wstecz '+Math.abs(S.week)+' tydz.';
- const head='<small>'+wl+'</small><div class="ph-row"><h1>'+esc(range)+'</h1><div class="nav2"><button data-wk="-1" aria-label="Poprzedni tydzień">'+ic('prev')+'</button>'+(S.week?'<button data-wk="0" class="txt">Dziś</button>':'')+'<button data-wk="1" aria-label="Następny tydzień">'+ic('next')+'</button></div></div>';
- let qd=S.qaDate&&S.qaDate>=mon&&S.qaDate<=sun?S.qaDate:(t>=mon&&t<=sun?t:mon);
- let out='<div class="card composer-card">'+composer('qa',qd,{date:1,ph:'Nowe zadanie…'})+'</div>';
- // tydzień: liczby
- let all=0,done=0,shifts=0;for(let n=0;n<7;n++){const iso=addDays(mon,n),d=notesDay(iso);all+=d.t.length;done+=d.t.filter(x=>x.d).length;const c=myCode(iso);if(c&&c.work)shifts++;}
- out+='<div class="wk-sum"><div><b>'+shifts+'</b><span>'+pl(shifts,'zmiana','zmiany','zmian').split(' ')[1]+'</span></div><div><b>'+(all-done)+'</b><span>otwarte</span></div><div><b>'+done+'</b><span>zrobione</span></div><div class="seg sm">'+[['all','Wszystko'],['open','Otwarte']].map(x=>'<button data-pf="'+x[0]+'" class="'+(S.pfilter===x[0]?'on':'')+'">'+x[1]+'</button>').join('')+'</div></div>';
- const od=S.week===0?overdue():[];
- if(od.length)out+='<div class="card od"><div class="ch">'+ic('alert')+'<h3>Zaległe</h3><button class="link sm" id="odAll">Wszystkie na dziś</button></div><ul class="todo">'+od.map(x=>taskLi(x[0],x[1],{date:1,move:1})).join('')+'</ul></div>';
- out+='<div class="timeline">';
- for(let n=0;n<7;n++){
-  const iso=addDays(mon,n),d=dOf(iso),c=myCode(iso),nd=notesDay(iso),list=S.pfilter==='open'?nd.t.filter(x=>!x.d):nd.t;
-  out+='<section class="pday'+(c&&c.work?' work k-'+c.k:'')+(iso===t?' today':'')+(iso<t?' past':'')+'"><button class="pday-h" data-day="'+iso+'"><span class="pd-n'+(d.getDay()%6===0?' we':'')+'">'+d.getDate()+'</span><span class="pd-t"><b>'+cap(iso===t?'dziś':iso===addDays(t,1)?'jutro':DOWL[d.getDay()])+'</b><small>'+(iso===t||iso===addDays(t,1)?DOWL[d.getDay()]+', ':'')+d.getDate()+' '+MON[d.getMonth()]+'</small></span>'+(c?'<span class="pd-s k-'+c.k+'">'+esc(c.work?(c.k==='I'?'Dniówka':'Nocka')+(c.ot?' +':''):c.off?'Wolne':c.label)+'</span>':'')+ic('plus','pd-add')+'</button>'+(bdaysOn(iso).length?'<div class="bd-line sm">'+ic('cake')+'<span>Urodziny: <b>'+esc(bdaysOn(iso).join(', '))+'</b></span></div>':'')+
-   taskList(iso,list)+(nd.n?'<button class="saved" data-day="'+iso+'">'+ic('note')+'<span>'+esc(nd.n)+'</span></button>':'')+'</section>';}
- out+='</div>';
- out+='<p class="note center">Zadania i notatki są tylko na tym telefonie. Dotknij dnia, żeby dodać notatkę.</p>';
+ const t=todayIso(),base=mondayOf(t),mon=addDays(base,S.week*7),sun=addDays(mon,6);
+ if(!S.pday||S.pday<mon||S.pday>sun)S.pday=(t>=mon&&t<=sun)?t:mon;
+ const sel=S.pday,sd=dOf(sel),c=myCode(sel),nd=notesDay(sel),od=overdue();
+ const head='<small>'+esc(cap(MONN[sd.getMonth()])+' '+sd.getFullYear())+'</small><div class="ph-row"><h1>Planer</h1>'+(sel!==t?'<div class="nav2"><button data-pt class="txt">Dziś</button></div>':'')+'</div>';
+ // tydzień: 7 dni do wyboru, kropka = Twoja zmiana, liczba = otwarte zadania
+ let wk='<div class="wk" id="wkStrip"><button class="wk-a" data-wk="-1" aria-label="Poprzedni tydzień">'+ic('prev')+'</button><div class="wk-days">';
+ for(let n=0;n<7;n++){const iso=addDays(mon,n),d=dOf(iso),x=myCode(iso),oc=openCount(iso);
+  wk+='<button class="wd'+(iso===sel?' sel':'')+(iso===t?' today':'')+(d.getDay()%6===0?' we':'')+'" data-pd="'+iso+'" aria-label="'+esc(plLong(iso)+', '+word(x)+(oc?', zadania: '+oc:''))+'"><small>'+DOW[d.getDay()]+'</small><b>'+d.getDate()+'</b><i class="wd-dot'+(x&&x.k!=='W'?' k-'+x.k:'')+'"></i>'+(oc?'<em>'+oc+'</em>':'')+'</button>';}
+ wk+='</div><button class="wk-a" data-wk="1" aria-label="Następny tydzień">'+ic('next')+'</button></div>';
+ let out=wk;
+ // wybrany dzień
+ const name=sel===t?'Dziś':sel===addDays(t,1)?'Jutro':sel===addDays(t,-1)?'Wczoraj':cap(DOWL[sd.getDay()]);
+ out+='<div class="pd-head"><div><h2>'+esc(name)+'</h2><small>'+(name===cap(DOWL[sd.getDay()])?'':DOWL[sd.getDay()]+', ')+sd.getDate()+' '+MON[sd.getMonth()]+'</small></div>'+
+  (c?'<span class="pd-s k-'+c.k+'">'+esc(c.work?(c.k==='I'?'Dniówka':'Nocka')+(c.ot?' +':''):c.off?'Wolne':codeName(c))+'</span>':'')+'</div>';
+ const bd=bdaysOn(sel);if(bd.length)out+='<div class="bd-line">'+ic('cake')+'<span>Urodziny: <b>'+esc(bd.join(', '))+'</b></span></div>';
+ if(sel===t&&od.length)out+='<div class="card od"><div class="ch">'+ic('alert')+'<h3>Zaległe</h3><button class="link sm" id="odAll">Przenieś na dziś</button></div><ul class="todo">'+od.map(x=>taskLi(x[0],x[1],{date:1,move:1})).join('')+'</ul></div>';
+ out+='<div class="card tasks-card"><ul class="todo" data-iso="'+sel+'">'+nd.t.slice().sort(taskSort).map(x=>taskLi(sel,x)).join('')+'</ul>'+composer('qp',sel,{ph:nd.t.length?'Dodaj zadanie':'Pierwsze zadanie na ten dzień'})+'</div>';
+ out+='<div class="card note-card"><div class="ch">'+ic('note')+'<h3>Notatka</h3></div><textarea class="noteta" id="pNote-'+sel+'" placeholder="Np. kod do szafki, kto zastępuje, co przekazać…" maxlength="2000">'+esc(nd.n)+'</textarea></div>';
+ out+='<button class="card action" data-day="'+sel+'">'+ic('users')+'<span><b>Kto pracuje tego dnia</b><small>Dniówka i nocka zespołu</small></span>'+ic('next')+'</button>';
+ // wkrótce: otwarte zadania z najbliższych 14 dni (poza wybranym dniem)
+ const up=[];for(let n=0;n<14&&up.length<8;n++){const iso=addDays(t,n);if(iso===sel)continue;notesDay(iso).t.filter(x=>!x.d).sort(taskSort).forEach(x=>{if(up.length<8)up.push([iso,x]);});}
+ if(up.length)out+='<div class="sec"><h3>Wkrótce</h3></div><div class="card list up">'+up.map(x=>'<button class="row up-r" data-pd="'+x[0]+'"><span class="up-d">'+esc(relD(x[0]))+'</span><span class="up-x">'+(x[1].p?ic('star','st'):'')+esc(x[1].x)+'</span>'+(x[1].h?'<small>'+esc(x[1].h)+'</small>':'')+'</button>').join('')+'</div>';
+ out+='<p class="note center">Zadania i notatki są tylko na tym telefonie.</p>';
  return {head,body:out};
 }
 
@@ -351,8 +358,7 @@ function myMonth(data){
  const used={},M=monthStats(data,i);let ot=0,nt=0;
  for(let d=1;d<=days;d++){const iso=data.key+'-'+pad(d),r=dayRow(data,iso),c=r?code(r.codes[i]):null;if(c){used[c.k]=c;if(c.ot)ot=1;}if(hasNotes(iso))nt=1;g+=dayCell(iso,c);}
  return '<div class="kpis"><div><b>'+M.hours+'<small> h</small></b><span>z '+M.norm+' h</span></div><div><b>'+M.I+'</b><span>dniówek</span></div><div><b>'+M.II+'</b><span>nocek</span></div><div><b>'+(M.otHours?'+'+M.otHours:'0')+'<small> h</small></b><span>nadgodziny</span></div></div>'+
-  '<div class="card"><div class="cal">'+g+'</div><div class="legend">'+sorted(used).map(c=>'<span class="k-'+c.k+'"><i></i>'+esc(codeName(c))+'</span>').join('')+(ot?'<span>+ nadgodziny</span>':'')+(nt?'<span><i class="dot-l"></i>zadania / notatka</span>':'')+'</div></div>'+
-  '<button class="card action" id="icsBtn">'+ic('dl')+'<span><b>Dodaj zmiany do kalendarza</b><small>Plik .ics z Twoim grafikiem na '+esc(data.label)+'</small></span>'+ic('next')+'</button>';
+  '<div class="card"><div class="cal">'+g+'</div><div class="legend">'+sorted(used).map(c=>'<span class="k-'+c.k+'"><i></i>'+esc(codeName(c))+'</span>').join('')+(ot?'<span>+ nadgodziny</span>':'')+(nt?'<span><i class="dot-l"></i>zadania / notatka</span>':'')+'</div></div>';
 }
 function teamTable(data){
  const me=myName(),t=todayIso(),n=data.people.length,many=n>12,used={};
@@ -384,7 +390,6 @@ function vStats(){
  // z kim najczęściej
  const co=coWork(data,i);
  if(co.length){const mx=co[0][1];out+='<div class="card"><div class="ch">'+ic('users')+'<h3>Najczęściej na zmianie z…</h3><small>wspólne zmiany</small></div><div class="bars">'+co.slice(0,6).map(x=>'<div class="br">'+ava(x[0])+'<span class="br-n">'+esc(x[0])+'</span><span class="br-b"><i style="width:'+Math.max(6,x[1]/mx*100)+'%"></i></span><b>'+x[1]+'</b></div>').join('')+'</div></div>';}
- out+='<button class="card action" id="icsBtn">'+ic('dl')+'<span><b>Dodaj zmiany do kalendarza</b><small>Plik .ics na '+esc(data.label)+' — Google, Apple, Outlook</small></span>'+ic('next')+'</button>';
  return {head,body:out};
 }
 function freeWeekends(){const out=[];let s=todayIso();s=addDays(s,(6-dOf(s).getDay()+7)%7);
@@ -392,31 +397,11 @@ function freeWeekends(){const out=[];let s=todayIso();s=addDays(s,(6-dOf(s).getD
 function coWork(data,i){const m={};data.days.forEach(r=>{const c=code(r.codes[i]);if(!c||!c.work)return;data.people.forEach((p,j)=>{if(j===i)return;const x=code(r.codes[j]);if(x&&x.work&&x.k===c.k)m[p.name]=(m[p.name]||0)+1;});});
  return Object.entries(m).sort((a,b)=>b[1]-a[1]);}
 
-/* ---------- eksport do kalendarza (.ics) ----------
-   Bez godzin zmian wydarzenia są całodniowe. Jeśli w config.js jest SHIFT_TIMES (np. {I:['07:00','17:00'],II:['19:00','05:00']}), dniówki i nocki dostają godziny. */
-function exportIcs(){
- const data=cur(),i=myIdx(data);if(!data||i<0)return;
- const T=CFG.SHIFT_TIMES||{},stamp=new Date().toISOString().replace(/[-:]/g,'').replace(/\.\d+/,''),L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//SZZ1//Grafik//PL','CALSCALE:GREGORIAN','METHOD:PUBLISH','X-WR-CALNAME:SZZ1 Grafik'];
- const dt=iso=>iso.replace(/-/g,'');let n=0;
- data.days.forEach(r=>{const c=code(r.codes[i]);if(!c||c.off)return;n++;
-  L.push('BEGIN:VEVENT','UID:'+r.date+'-'+S.login+'@szz1-grafik','DTSTAMP:'+stamp);
-  const tm=c.work&&T[c.k];
-  if(tm){const e=tm[1]<=tm[0]?addDays(r.date,1):r.date;L.push('DTSTART:'+dt(r.date)+'T'+tm[0].replace(':','')+'00','DTEND:'+dt(e)+'T'+tm[1].replace(':','')+'00');}
-  else L.push('DTSTART;VALUE=DATE:'+dt(r.date),'DTEND;VALUE=DATE:'+dt(addDays(r.date,1)),'TRANSP:TRANSPARENT');
-  L.push('SUMMARY:'+codeName(c).replace(/,/g,'\\,')+(c.ot&&!/nadgodziny/.test(codeName(c))?' (nadgodziny)':'')+' · SZZ1','END:VEVENT');});
- L.push('END:VCALENDAR');
- if(!n){toast('W tym miesiącu nie masz zmian do dodania.');return;}
- const txt=L.join('\r\n'),name='szz1-grafik-'+data.key+'.ics',ios=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
- if(ios){location.href='data:text/calendar;charset=utf-8,'+encodeURIComponent(txt);return;}
- const u=URL.createObjectURL(new Blob([txt],{type:'text/calendar'})),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);
- toast('Pobrano '+name+' — otwórz go, żeby dodać zmiany do kalendarza.');
-}
-
 /* ---------- Konto ---------- */
 function vAccount(){
  const me=myName(),standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone,th=store.get('theme','auto'),nd=Object.keys(notesAll()).length;
  const ios=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
- return {head:'<div class="prof"><span class="ava xl" style="--h:'+hue(me||S.login)+'">'+esc(ini(me||S.login))+'</span><div><h1>'+esc(me||S.login)+'</h1><small>login: '+esc(S.login)+(S.me||!me?'':' · wybrane na tym telefonie')+'</small></div></div>',
+ return {head:'<div class="prof"><span class="ava xl'+(S.avatar?' photo':'')+'" style="--h:'+hue(me||S.login)+(S.avatar?';background-image:url(&quot;'+esc(S.avatar)+'&quot;)':'')+'">'+(S.avatar?'':esc(ini(me||S.login)))+'</span><div><h1>'+esc(me||S.login)+'</h1><small>login: '+esc(S.login)+(S.me||!me?'':' · wybrane na tym telefonie')+'</small></div></div>',
  body:'<div class="card list">'+
   '<div class="row"><span>Motyw</span><div class="seg sm">'+[['auto','Auto'],['light','Jasny'],['dark','Ciemny']].map(x=>'<button data-th="'+x[0]+'" class="'+(th===x[0]?'on':'')+'" aria-pressed="'+(th===x[0])+'">'+x[1]+'</button>').join('')+'</div></div>'+
   '<div class="row"><span>Ostatnia aktualizacja</span><b>'+esc(S.syncedAt?new Date(S.syncedAt).toLocaleString('pl-PL',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'—')+'</b></div>'+
@@ -466,9 +451,12 @@ function bind(fresh){
  if($('clrNotes'))arm($('clrNotes'),'Na pewno usunąć? Dotknij jeszcze raz',()=>{store.del(nKey());toast('Usunięto z tego telefonu.');render();});
  if($('outBtn'))arm($('outBtn'),'Na pewno? Dotknij jeszcze raz',()=>logout());
  if($('clrMe'))$('clrMe').onclick=()=>{store.del('localMe');go('dzis');};
- if($('icsBtn'))$('icsBtn').onclick=exportIcs;
  m.querySelectorAll('[data-me]').forEach(b=>b.onclick=()=>{store.set('localMe',b.dataset.me);render();});
- m.querySelectorAll('[data-wk]').forEach(b=>b.onclick=()=>{const v=+b.dataset.wk;S.week=v===0?0:S.week+v;S.qaDate='';render();});
+ m.querySelectorAll('[data-wk]').forEach(b=>b.onclick=()=>{const v=+b.dataset.wk;S.week+=v;if(S.pday)S.pday=addDays(S.pday,7*v);render();});
+ m.querySelectorAll('[data-pd]').forEach(b=>b.onclick=()=>{S.pday=b.dataset.pd;S.week=Math.round((dOf(mondayOf(S.pday))-dOf(mondayOf(todayIso())))/6048e5);buzz(4);render();if(S.tab==='plan')window.scrollTo({top:0,behavior:'smooth'});});
+ m.querySelectorAll('[data-pt]').forEach(b=>b.onclick=()=>{S.week=0;S.pday=todayIso();render();});
+ if($('pNote-'+S.pday))bindNote($('pNote-'+S.pday),S.pday);
+ const ws=$('wkStrip');if(ws){let x0=null;ws.addEventListener('touchstart',e=>{x0=e.touches[0].clientX;},{passive:true});ws.addEventListener('touchend',e=>{if(x0==null)return;const dx=e.changedTouches[0].clientX-x0;x0=null;if(Math.abs(dx)>50){S.week+=dx<0?1:-1;S.pday=addDays(S.pday,dx<0?7:-7);render();}});}
  m.querySelectorAll('[data-wd]').forEach(b=>b.onclick=()=>{S.whoDay=b.dataset.wd;render();});
  m.querySelectorAll('[data-pf]').forEach(b=>b.onclick=()=>{S.pfilter=b.dataset.pf;store.set('pfilter',S.pfilter);render();});
  m.querySelectorAll('[data-gv]').forEach(b=>b.onclick=()=>{S.gview=b.dataset.gv;store.set('gview',S.gview);lastTab='';render();});
