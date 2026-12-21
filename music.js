@@ -121,11 +121,19 @@ function progress(){const d=eng.d()||(tr(curId())||{}).duration||0,p=d?eng.t()/d
  const s=$('fpSeek');if(s&&!s.dataset.drag){s.max=Math.round(d)||1;s.value=Math.round(eng.t());s.style.setProperty('--p',p+'%');}
  const a=$('fpCur');if(a)a.textContent=fmt(eng.t());const z=$('fpDur');if(z)z.textContent=fmt(d);}
 function openFull(){if($('fp'))return;const el=document.createElement('div');el.id='fp';el.className='fp';document.body.appendChild(el);document.body.classList.add('locked');full();requestAnimationFrame(()=>el.classList.add('in'));
+ // zamykanie gestem w dół (jak w Apple Music)
+ let y0=null,dy=0;
+ el.addEventListener('touchstart',e=>{y0=el.scrollTop<=0&&!e.target.closest('input,.fp-q')?e.touches[0].clientY:null;dy=0;},{passive:true});
+ el.addEventListener('touchmove',e=>{if(y0==null)return;dy=Math.max(0,e.touches[0].clientY-y0);if(dy>6){el.classList.add('drag');el.style.transform='translateY('+dy+'px)';const b=$('ytBox');if(b)b.style.display='none';}},{passive:true});
+ const end=()=>{if(y0==null)return;y0=null;el.classList.remove('drag');
+  if(dy>110){el.style.transition='transform .35s cubic-bezier(.32,.72,0,1)';el.style.transform='translateY(100%)';closeFull();}
+  else{el.style.transform='';placeYT();}};
+ el.addEventListener('touchend',end);el.addEventListener('touchcancel',end);
  history.pushState({fp:1},'');}
 function closeFull(back){const el=$('fp');if(!el)return;if(P.engine==='yt'){eng.pause();const b=$('ytBox');if(b)b.style.display='none';H().toast('Utwory z YouTube grają przy otwartym odtwarzaczu — wstrzymano.');}el.classList.remove('in');document.body.classList.remove('locked');setTimeout(()=>el.remove(),300);if(back!==false&&history.state&&history.state.fp)history.back();}
 window.addEventListener('popstate',()=>{if($('fp'))closeFull(false);});
 function full(){
- const el=$('fp');if(!el)return;const t=tr(curId());if(!t){closeFull();return;}
+ const el=$('fp');if(!el)return;const t=tr(curId());if(!t){closeFull();return;}el.classList.toggle('playing',!!P.playing);
  const up=P.order.slice(P.i+1,P.i+30).map(k=>tr(P.ids[k])).filter(Boolean);
  el.innerHTML='<div class="fp-bg" style="--h:'+hue(t.artist||t.title)+((covers[t.id]||t.coverXl)?';background-image:url('+(covers[t.id]||t.coverXl)+')':'')+'"></div><div class="fp-in">'+
   '<div class="fp-top"><button class="mini-b" id="fpX" aria-label="Zamknij">'+ic('down')+'</button><span>Teraz gra</span><button class="mini-b" id="fpQ" aria-label="Kolejka">'+ic('list')+'</button></div>'+

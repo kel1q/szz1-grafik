@@ -5,7 +5,7 @@
    Zadania i notatki są tylko na telefonie (localStorage), osobno dla każdego loginu. */
 const CFG=window.SZZ1_CONFIG||{};
 const DEMO=!CFG.API_URL||/[?&]demo\b/.test(location.search);
-const VERSION='3.4.0';
+const VERSION='4.0.0';
 const $=id=>document.getElementById(id);
 const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store={get(k,d){try{const v=localStorage.getItem('szz1.'+k);return v==null?d:JSON.parse(v);}catch(e){return d;}},
@@ -199,11 +199,11 @@ const MUS=()=>window.SZZ1M;
 let started=false,lastTab='';
 function start(){
  setTheme();lastTab='';
- $('app').innerHTML='<header class="top"><div class="top-in"><button class="brand" id="tHome" aria-label="Dziś">'+LOGO+'<span><b>SZZ1 Grafik</b><small id="tSub"></small></span></button>'+
+ $('app').innerHTML='<header class="top"><div class="top-in"><span class="top-t" id="tTitle"></span>'+
   '<button class="ibtn" id="tRef" aria-label="Odśwież">'+ic('ref')+'</button><button class="me-btn" id="tMe" aria-label="Konto"></button></div></header>'+
   '<main id="main"></main><nav class="tabs" id="tabsNav" aria-label="Menu"></nav>';
  drawTabs();
- $('tRef').onclick=()=>{if(S.tab==='muzyka'&&MUS())MUS().refresh();else load(S.key);};$('tHome').onclick=home;$('tMe').onclick=()=>go('konto');
+ $('tRef').onclick=()=>{if(S.tab==='muzyka'&&MUS())MUS().refresh();else load(S.key);};$('tMe').onclick=()=>go('konto');
  const h=location.hash.slice(1);S.tab=routes().includes(h)?h:'dzis';history.replaceState(null,'','#'+S.tab);
  const k=keyOf(todayIso());S.key=S.months[k]?k:(Object.keys(S.months).sort().pop()||'');
  render();load(k);if(MUS())MUS().boot();
@@ -221,7 +221,8 @@ function render(){
  const m=$('main');if(!m)return;
  markTab();
  const me=myName();$('tMe').textContent=ini(me||S.login);$('tMe').style.setProperty('--h',hue(me||S.login));
- $('tSub').textContent=S.offline?'offline · dane z '+timeOf(S.syncedAt):(DEMO?'tryb demo':S.syncedAt?'aktualne · '+timeOf(S.syncedAt):'pobieram grafik…');
+ $('tTitle').textContent=({dzis:'Dziś',plan:'Planer',grafik:'Grafik',muzyka:'Muzyka',liczby:'Liczby',konto:'Konto'})[S.tab]||'';
+ const rb=$('tRef');rb.classList.toggle('off',!!S.offline);rb.title=S.offline?'Offline · dane z '+timeOf(S.syncedAt):(S.syncedAt?'Zaktualizowano '+timeOf(S.syncedAt):'');
  // odświeżenie w tle nie może skasować tekstu, który ktoś właśnie wpisuje
  const same=lastTab===S.tab,keep={};let foc='';
  if(same){m.querySelectorAll('input[id],textarea[id]').forEach(e=>{if(e.type!=='checkbox'&&e.type!=='date')keep[e.id]=e.value;});if(document.activeElement&&m.contains(document.activeElement))foc=document.activeElement.id;}
@@ -479,8 +480,10 @@ function bind(fresh){
  const st=m.querySelector('.strip .today');if(st&&fresh)st.parentNode.scrollLeft=0;
 }
 function setTheme(login){const t=store.get('theme','auto'),dark=t==='dark'||(t==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches);
- document.documentElement.dataset.theme=dark?'dark':'light';$('themeColor').content=login?'#0B1236':dark?'#0B1029':'#F3F4F8';}
+ document.documentElement.dataset.theme=dark?'dark':'light';$('themeColor').content=login?'#0A0F2C':dark?'#000000':'#F2F2F7';}
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',()=>setTheme(!S.token));
+// duży tytuł znika pod paskiem przy przewijaniu — jak w aplikacjach iOS
+window.addEventListener('scroll',()=>{document.body.classList.toggle('scrolled',window.scrollY>36);},{passive:true});
 let tT=0;function toast(msg,act){document.querySelector('.toast')?.remove();const t=document.createElement('div');t.className='toast';t.setAttribute('role','status');t.innerHTML='<span>'+esc(msg)+'</span>'+(act?'<button type="button">'+esc(act.label)+'</button>':'');
  if(act)t.querySelector('button').onclick=()=>{t.remove();act.fn();};document.body.appendChild(t);clearTimeout(tT);tT=setTimeout(()=>t.remove(),act?5000:3200);}
 let hiddenAt=0,swReg=null;
