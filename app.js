@@ -5,7 +5,7 @@
    Zadania i notatki są tylko na telefonie (localStorage), osobno dla każdego loginu. */
 const CFG=window.SZZ1_CONFIG||{};
 const DEMO=!CFG.API_URL||/[?&]demo\b/.test(location.search);
-const VERSION='3.1.0';
+const VERSION='3.2.0';
 const $=id=>document.getElementById(id);
 const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store={get(k,d){try{const v=localStorage.getItem('szz1.'+k);return v==null?d:JSON.parse(v);}catch(e){return d;}},
@@ -94,6 +94,7 @@ const ICON={
  off:'<path d="M3 3l18 18M8.5 15.5a5 5 0 0 1 7 0M5 12a10 10 0 0 1 4-2.4M14.5 9.4A10 10 0 0 1 19 12M12 19h.01"/>',
  move:'<path d="M4 12h12M12 6l6 6-6 6"/><path d="M20 5v14"/>',
  cake:'<path d="M4 20.5h16"/><path d="M5.5 20.5v-7a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v7"/><path d="M5.5 15.5c1.2 1 2.4 1 3.2 0s2-1 2.8 0 2 1 2.8 0 2-1 3.2 0"/><path d="M12 11.5V8"/><path d="M12 3.5c1 1.2 1.3 2.4 0 3.5-1.3-1.1-1-2.3 0-3.5z"/>',
+ music:'<path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
  alert:'<path d="M12 4 2.8 19.5h18.4z"/><path d="M12 10v4M12 17h.01"/>'};
 const ic=(k,c)=>'<svg class="ic'+(c?' '+c:'')+'" viewBox="0 0 24 24" aria-hidden="true">'+ICON[k]+'</svg>';
 const pill=c=>'<span class="pill k-'+c.k+'">'+esc(c.label)+'</span>';
@@ -116,7 +117,7 @@ function drawLogin(msg){
    buzz(10);start();})
    .catch(err=>{if(!$('lBtn'))return;b.disabled=false;b.textContent='Zaloguj się';$('lErr').textContent=netErr(err)?'Brak internetu albo serwer nie odpowiada.':err.message;});};
 }
-function logout(expired){closeSheet();['token','me','months','syncedAt','bdays'].forEach(store.del);Object.assign(S,{token:'',me:'',months:{},syncedAt:'',bdays:[]});drawLogin(expired?'Sesja wygasła — zaloguj się ponownie.':'');}
+function logout(expired){closeSheet();if(MUS())MUS().reset();['token','me','months','syncedAt','bdays'].forEach(store.del);Object.assign(S,{token:'',me:'',months:{},syncedAt:'',bdays:[]});drawLogin(expired?'Sesja wygasła — zaloguj się ponownie.':'');}
 const buzz=n=>{try{if(navigator.vibrate)navigator.vibrate(n);}catch(e){}};
 
 /* ---------- dane ---------- */
@@ -188,8 +189,11 @@ function bindNote(n,iso){let tm=0;const key=nKey(),put=()=>{clearTimeout(tm);if(
  n.oninput=()=>{clearTimeout(tm);tm=setTimeout(put,400);};n.onblur=put;return put;}
 
 /* ---------- powłoka ---------- */
-const TABS=[['dzis','Dziś','home'],['plan','Planer','plan'],['grafik','Grafik','cal'],['liczby','Statystyki','chart']];
-const ROUTES=['dzis','plan','grafik','liczby','konto'];
+const TABS=[['dzis','Dziś','home'],['plan','Planer','plan'],['grafik','Grafik','cal'],['muzyka','Muzyka','music'],['liczby','Liczby','chart']];
+const ROUTES=['dzis','plan','grafik','muzyka','liczby','konto'];
+/* most dla modułu Muzyka (music.js) */
+window.SZZ1={demo:DEMO,token:()=>S.token,esc:esc,toast:(m,a)=>toast(m,a),buzz:n=>buzz(n),rerender:(tab,fresh)=>{if(S.tab!==tab)return;if(fresh)lastTab='';render();}};
+const MUS=()=>window.SZZ1M;
 let started=false,lastTab='';
 function start(){
  setTheme();lastTab='';
@@ -201,7 +205,7 @@ function start(){
  $('tRef').onclick=()=>load(S.key);$('tHome').onclick=home;$('tMe').onclick=()=>go('konto');
  const h=location.hash.slice(1);S.tab=ROUTES.includes(h)?h:'dzis';history.replaceState(null,'','#'+S.tab);
  const k=keyOf(todayIso());S.key=S.months[k]?k:(Object.keys(S.months).sort().pop()||'');
- render();load(k);
+ render();load(k);if(MUS())MUS().boot();
  if(!started){started=true;let day=todayIso();setInterval(()=>{if(S.token&&day!==todayIso()){day=todayIso();render();}},60000);}
 }
 function markTab(){document.querySelectorAll('.tab').forEach(b=>{const on=b.dataset.tab===S.tab;b.classList.toggle('on',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
@@ -218,10 +222,10 @@ function render(){
  // odświeżenie w tle nie może skasować tekstu, który ktoś właśnie wpisuje
  const same=lastTab===S.tab,keep={};let foc='';
  if(same){m.querySelectorAll('input[id],textarea[id]').forEach(e=>{if(e.type!=='checkbox'&&e.type!=='date')keep[e.id]=e.value;});if(document.activeElement&&m.contains(document.activeElement))foc=document.activeElement.id;}
- const v=({dzis:vToday,plan:vPlan,grafik:vGrafik,liczby:vStats,konto:vAccount}[S.tab]||vToday)();
+ const v=(S.tab==='muzyka'&&MUS()?MUS().view:({dzis:vToday,plan:vPlan,grafik:vGrafik,liczby:vStats,konto:vAccount}[S.tab]||vToday))();
  m.innerHTML='<div class="page'+(same?'':' enter')+'">'+(v.head?'<div class="ph">'+v.head+'</div>':'')+(S.offline?'<div class="offline">'+ic('off')+'<span>Brak internetu. Grafik zapisany o '+esc(timeOf(S.syncedAt))+'.</span></div>':'')+v.body+'</div>';
  Object.keys(keep).forEach(id=>{const e=$(id);if(e&&keep[id])e.value=keep[id];});
- bind(!same);if(foc&&$(foc))$(foc).focus({preventScroll:true});
+ bind(!same);if(S.tab==='muzyka'&&MUS()){MUS().bind(m);if(!same)MUS().enter();}if(foc&&$(foc))$(foc).focus({preventScroll:true});
  lastTab=S.tab;
 }
 const skel='<div class="skel big"></div><div class="skel"></div><div class="skel"></div>';
